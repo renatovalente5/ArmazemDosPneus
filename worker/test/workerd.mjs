@@ -195,6 +195,16 @@ try {
       conf && conf.text.includes(`    ${S.name} — 18 meses`) && conf.html.includes(`${S.name} — <strong>18 meses</strong>`) && dono && dono.text.includes(`  ${S.name} — 18 meses`));
   }
 
+  // A loja em «Brevemente» (shop.mode, 30 nov 2026), no runtime verdadeiro:
+  // 503 com a mensagem, sem sessão da Stripe nem encomenda; com «aberta», como sempre.
+  {
+    const breve = await correr(PASTA_WORKER, { pedido: PEDIDOS.ctt, settings: { ...SETTINGS_HOJE, shop: { mode: 'brevemente' } }, emails: 0, eventos: () => [] });
+    eq('loja em Brevemente: 503 com a mensagem, sem sessão da Stripe nem encomenda', [breve.checkout.status, JSON.parse(breve.checkout.corpo), breve.stripe.length, breve.encomenda],
+      [503, { error: 'A loja online abre brevemente. Ligue-nos ou fale connosco pelo WhatsApp.' }, 0, null]);
+    const aberta = await correr(PASTA_WORKER, { pedido: PEDIDOS.ctt, settings: { ...SETTINGS_HOJE, shop: { mode: 'aberta' } }, emails: 0, eventos: () => [] });
+    ok('   e com «aberta»: 200, com a sessão da Stripe', aberta.checkout.status === 200 && aberta.stripe.length === 1, aberta.checkout);
+  }
+
   // Origens: o localhost já não entra em produção.
   const rede = redeFalsa({});
   const w = await arrancar(PASTA_WORKER, rede);

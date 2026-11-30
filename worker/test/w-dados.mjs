@@ -60,8 +60,12 @@ const CENARIOS = [
     eventos: (e) => [eventos.sessaoConcluida(e, { cobrado: e.total + 100 })] },
   { nome: 'código postal da Madeira (recusado)', pedido: PEDIDOS.madeira, settings: SETTINGS_HOJE, emails: 0, eventos: () => [] },
   { nome: 'pagamentos desligados no painel (503)', pedido: PEDIDOS.ctt, settings: { ...SETTINGS_HOJE, payment: { mode: 'reserva' } }, emails: 0, eventos: () => [] },
+  /* A loja no site em «Brevemente» (30 nov 2026). O Worker de antes não
+     conhecia este interruptor (criava a sessão): soNoNovo tira-o das
+     comparações com ele, e prova-se à parte (lojaEmBrevemente). */
+  { nome: 'loja em Brevemente no painel (503)', pedido: PEDIDOS.ctt, settings: { ...SETTINGS_HOJE, shop: { mode: 'brevemente' } }, emails: 0, eventos: () => [], soNoNovo: true },
 ];
-const CEN = Object.fromEntries(CENARIOS.map((c, i) => [['ctt', 'tabela', 'loja', 'mb', 'divergente', 'madeira', 'reserva'][i], c]));
+const CEN = Object.fromEntries(CENARIOS.map((c, i) => [['ctt', 'tabela', 'loja', 'mb', 'divergente', 'madeira', 'reserva', 'brevemente'][i], c]));
 
 /**
  * Corre um cenário: o /checkout num Worker, os webhooks noutro (o mesmo, ou o
@@ -103,7 +107,7 @@ async function correrCenario(ws, cen, { settings = cen.settings, site, empresa, 
   }
   const chave = [...kv.mapa.keys()].find((k) => k.startsWith('order:'));
   return {
-    checkout, webhooks, erros,
+    checkout, webhooks, erros, registo,
     stripe: rede.stripe.map((s) => s.corpo),
     mensagemStripe: rede.stripe.length ? new URLSearchParams(rede.stripe[0].corpo).get('custom_text[submit][message]') : null,
     emails: rede.resend,
@@ -198,6 +202,7 @@ export async function correr({ ok }) {
 
   try {
     await igualAAntes();
+    await lojaEmBrevemente();
     await cadaCampo();
     await retrato();
     await hostil();
@@ -211,6 +216,7 @@ export async function correr({ ok }) {
     console.log('\nW-dados — sem site.json nem empresa.json: tudo igual ao Worker de antes, byte a byte');
     const base = {};
     for (const [chave, cen] of Object.entries(CEN)) {
+      if (cen.soNoNovo) continue;
       const A = await correrCenario(ANTIGO, cen);
       const N = await correrCenario(NOVO, cen);
       base[chave] = A;
@@ -278,6 +284,7 @@ export async function correr({ ok }) {
     // O dia em que a fase A2 publicar os dois ficheiros com os valores de hoje
     // (os do §5.1 do plano): o cliente não pode notar nada.
     for (const [chave, cen] of Object.entries(CEN)) {
+      if (cen.soNoNovo) continue;
       const N = await correrCenario(NOVO, cen, { site: SITE_A2, empresa: EMPRESA_A2 });
       eq(`A2 publicado com os valores de hoje — ${cen.nome}: tudo igual`,
         semAcaso([N.checkout, N.stripe, comoAntes(N.emails)]), semAcaso([base[chave].checkout, base[chave].stripe, base[chave].emails]));
@@ -286,6 +293,39 @@ export async function correr({ ok }) {
     // E a comparação sabe dizer «diferente» (memória afirmacao-vazia-nao-prova).
     const outro = await correrCenario(NOVO, CEN.ctt, { site: { contactos: { ...SITE_A2.contactos, telefone: '912 345 678' } } });
     ok('a comparação apanha uma diferença (outro telefone)', JSON.stringify(semAcaso(outro.emails)) !== JSON.stringify(semAcaso(base.ctt.emails)));
+  }
+
+  /* =========================================================== 1b */
+  /* A LOJA EM «BREVEMENTE» (30 nov 2026; painel › Loja online › A loja no
+     site): o /checkout recusa as encomendas novas com 503 ANTES de gravar, de
+     criar a sessão na Stripe ou de mandar emails — também a um pedido
+     forjado, a uma página em cache ou a um carrinho guardado no browser. Sem
+     o «shop» (os dados de antes: o SETTINGS_HOJE não o tem) ou com «aberta»,
+     tudo como sempre. */
+  async function lojaEmBrevemente() {
+    console.log('\nW-dados — a loja em «Brevemente» no painel: o /checkout recusa as encomendas novas (503)');
+    const MSG = 'A loja online abre brevemente. Ligue-nos ou fale connosco pelo WhatsApp.';
+    const cen = CEN.brevemente;
+    const A = await correrCenario(ANTIGO, cen);
+    ok(`${cen.nome}: o Worker de antes criava a sessão (a prova sabe dizer «diferente»)`, A.checkout.status === 200 && A.stripe.length === 1, A.checkout);
+    for (const qual of ['ctt', 'loja']) {
+      const N = await correrCenario(NOVO, { ...cen, pedido: PEDIDOS[qual] });
+      eq(`${cen.nome}, ${qual}: 503, com a mensagem`, [N.checkout.status, JSON.parse(N.checkout.corpo)], [503, { error: MSG }]);
+      ok(`${cen.nome}, ${qual}: nenhuma sessão na Stripe, nenhuma escrita no KV, nenhum email`, N.stripe.length === 0 && !N.kvOps.some((o) => o.startsWith('put ')) && N.emails.length === 0,
+        { stripe: N.stripe.length, kv: N.kvOps, emails: N.emails.length });
+      ok(`${cen.nome}, ${qual}: fica registado («checkout recusado: shop.mode = brevemente»)`, N.registo.includes('checkout recusado: shop.mode = brevemente'), N.registo);
+    }
+    const ambos = await correrCenario(NOVO, cen, { settings: { ...SETTINGS_HOJE, shop: { mode: 'brevemente' }, payment: { mode: 'reserva' } } });
+    eq('com a loja em Brevemente e os pagamentos desligados: a mensagem é a da loja', [ambos.checkout.status, JSON.parse(ambos.checkout.corpo).error], [503, MSG]);
+    const semShop = await correrCenario(NOVO, CEN.ctt);
+    ok('sem o «shop» (o settings.json de antes, o SETTINGS_HOJE): o checkout passa como sempre', !Object.hasOwn(SETTINGS_HOJE, 'shop') && semShop.checkout.status === 200 && semShop.stripe.length === 1, semShop.checkout);
+    const aberta = await correrCenario(NOVO, CEN.ctt, { settings: { ...SETTINGS_HOJE, shop: { mode: 'aberta' } } });
+    eq('com «aberta»: a mesma resposta, a mesma página da Stripe e os mesmos emails que sem o «shop»',
+      semAcaso([aberta.checkout, aberta.stripe, aberta.emails]), semAcaso([semShop.checkout, semShop.stripe, semShop.emails]));
+    for (const estranho of [{ mode: 'fechada' }, {}, 'brevemente', null]) {
+      const x = await correrCenario(NOVO, CEN.loja, { settings: { ...SETTINGS_HOJE, shop: estranho } });
+      ok(`um «shop» estranho (${JSON.stringify(estranho)}, que as regras do site param antes de publicar) não fecha a loja: 200`, x.checkout.status === 200, x.checkout);
+    }
   }
 
   /* =========================================================== 2 */

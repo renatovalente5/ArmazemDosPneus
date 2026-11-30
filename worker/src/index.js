@@ -253,6 +253,16 @@ async function handleCheckout(request, env, cors) {
     garantia_usados: garantia ? registoDaGarantia(garantia) : undefined }, env);
   if (invalidos.length) console.error('termos: valores recusados, vale o recurso em', invalidos.join(', '));
 
+  // A loja no site em «Brevemente» (painel › Loja online › A loja no site): o
+  // site deixa de deixar comprar, e aqui recusam-se as encomendas novas — um
+  // carrinho guardado no browser, uma página em cache ou um pedido forjado
+  // não chegam à Stripe. Sem o «shop» (os dados de antes), a loja está aberta.
+  const loja = (calc.settings && calc.settings.shop && calc.settings.shop.mode) || 'aberta';
+  if (loja === 'brevemente') {
+    console.log('checkout recusado: shop.mode = brevemente');
+    return json({ error: 'A loja online abre brevemente. Ligue-nos ou fale connosco pelo WhatsApp.' }, 503, cors);
+  }
+
   // Interruptor de emergência do backoffice. Imposto AQUI e não só no browser:
   // de outro modo bastava um pedido forjado para continuar a cobrar com a loja
   // supostamente desligada. O campo existia no backoffice desde o início mas

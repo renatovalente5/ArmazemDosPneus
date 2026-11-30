@@ -440,6 +440,16 @@ try {
       certo(fora.length === 0 && erros.length === 0, `a ${largura}: nenhum pedido para fora e nenhum erro na consola`, [...fora, ...erros]);
       await ctx.close();
     }
+    /* E um pedido forjado ao Worker (o carrinho guardado, mandado à mão): o
+       Worker lê o settings.json publicado em «Brevemente» e recusa-o. */
+    const { ctx, page, fora } = await novaPagina(BASE_B, w);
+    await page.goto(`${BASE_B}/checkout.html`);
+    const corpo = { items: [{ sku: JANTE, qty: 1 }], entrega: 'loja', nome: 'Maria Ensaio', email: 'cliente@exemplo.pt', telefone: '912000000', aceita_termos: true };
+    const r = await page.evaluate(async (b) => { const x = await fetch('http://localhost:8787/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return { status: x.status, d: await x.json() }; }, corpo);
+    certo(r.status === 503 && r.d.error === 'A loja online abre brevemente. Ligue-nos ou fale connosco pelo WhatsApp.' && w.rede.stripe.length === 0 && ![...w.kv.mapa.keys()].some((k) => k.startsWith('order:')),
+      'um pedido forjado ao Worker: 503 com «A loja online abre brevemente…», sem sessão na Stripe nem encomenda gravada', r);
+    certo(fora.length === 0, '   nenhum pedido para fora', fora);
+    await ctx.close();
   }
 } catch (e) {
   certo(false, 'a bateria correu até ao fim', String(e && e.stack || e).slice(0, 1500));
