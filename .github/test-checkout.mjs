@@ -27,7 +27,13 @@
  *   · os pneus novos sem a etiqueta UE não aparecem na loja (com ?teste=1
  *     ficam «Sob consulta», sem preço e sem «Adicionar») e o Worker recusa-os;
  *   · os Termos publicados: o §6 novo (18 meses, por acordo; montagem por
- *     terceiros) e o §9 sem foro. */
+ *     terceiros) e o §9 sem foro;
+ *   · a loja em «Brevemente» (shop.mode, 30 nov 2026), noutra _site: com um
+ *     carrinho guardado no browser, nenhuma página o mostra nem chega ao
+ *     checkout, a Loja e o checkout dizem «Brevemente» com o WhatsApp e o
+ *     telefone, e nada dá erro na consola. As outras secções conduzem a loja
+ *     aberta, como sempre (o settings.json do repositório pode estar em
+ *     «Brevemente»). */
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import net from 'node:net';
@@ -59,11 +65,20 @@ const secao = (t) => console.log(`\n— ${t}`);
 const TMP = mkdtempSync(join(tmpdir(), 'ap-checkout-'));
 const REPO = join(TMP, 'repo');
 const SITE = join(TMP, '_site');
+const SITE_BREVE = join(TMP, '_site-brevemente');
 const SEMI_CONTI = 'pneu-seminovo-continental-205-55-r16';
 const SEMI_GOODYEAR = 'pneu-seminovo-goodyear-195-65-r15';
 const MICHELIN = 'michelin-primacy-4';
 const JANTE = 'jante-liga-leve-16-5x112-et45';
 
+/* O estado da loja no site (shop.mode) na cópia do repositório. */
+function definirLoja(modo) {
+  const caminho = join(REPO, 'data', 'settings.json');
+  const texto = readFileSync(caminho, 'utf8');
+  const s = JSON.parse(texto);
+  s.shop = { mode: modo };
+  writeFileSync(caminho, JSON.stringify(s, null, 2) + (texto.endsWith('\n') ? '\n' : ''));
+}
 function construirSite() {
   // A árvore de trabalho (e não o último commit): o que se testa é o que lá está.
   const r = spawnSync('rsync', ['-a', '--exclude', '.git', '--exclude', 'node_modules', '--exclude', '_site', '--exclude', '_source',
@@ -77,8 +92,17 @@ function construirSite() {
   Object.assign(p(SEMI_CONTI), { available: true, dot: '3221', tread_mm: 6, warranty_months: 18 });
   Object.assign(p(SEMI_GOODYEAR), { available: true, dot: '0122', tread_mm: 5.5, warranty_months: 24 });
   writeFileSync(caminho, JSON.stringify(doc, null, 2) + (texto.endsWith('\n') ? '\n' : ''));
+  // A loja aberta: é ela que estas secções conduzem.
+  definirLoja('aberta');
   const prep = spawnSync('bash', [join(REPO, '.github', 'preparar-site.sh'), SITE], { cwd: REPO, encoding: 'utf8', env: { ...process.env, PYTHON: PY } });
   if (prep.status !== 0) throw new Error(`preparar-site.sh parou:\n${(prep.stdout + prep.stderr).slice(-2000)}`);
+  return prep.stdout;
+}
+/* A mesma cópia, com a loja em «Brevemente», publicada noutra _site. */
+function construirSiteBrevemente() {
+  definirLoja('brevemente');
+  const prep = spawnSync('bash', [join(REPO, '.github', 'preparar-site.sh'), SITE_BREVE], { cwd: REPO, encoding: 'utf8', env: { ...process.env, PYTHON: PY } });
+  if (prep.status !== 0) throw new Error(`preparar-site.sh parou (Brevemente):\n${(prep.stdout + prep.stderr).slice(-2000)}`);
   return prep.stdout;
 }
 
@@ -111,9 +135,9 @@ async function servir(raiz, porta) {
 /* ---------------------------------------------------------------- o Worker */
 /* Um Worker por cenário: a rede a fingir com os data/*.json da _site (ou o que
    o cenário lá puser), o KV em memória, a Stripe e o Resend de faz-de-conta. */
-function novoWorker(origem) {
+function novoWorker(origem, site = SITE) {
   const dados = {};
-  for (const f of ['products.json', 'settings.json', 'site.json', 'empresa.json']) dados[f] = readFileSync(join(SITE, 'data', f), 'utf8');
+  for (const f of ['products.json', 'settings.json', 'site.json', 'empresa.json']) dados[f] = readFileSync(join(site, 'data', f), 'utf8');
   const rede = redeFalsa(dados);
   const kv = kvFalso();
   const env = { ...ENV_HOJE, ALLOWED_ORIGINS: `${ENV_HOJE.ALLOWED_ORIGINS},${origem}` };   // como o `npm run dev` (--var)
@@ -188,6 +212,7 @@ async function preencher(page) {
 const sobre = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, visivel: !e.hidden && r.height > 0 }; }, sel);
 
 let fecharServidor = null;
+let fecharServidorBreve = null;
 try {
   secao('a _site, construída como o CI a constrói (com os dois pneus seminovos à venda)');
   const saida = construirSite();
@@ -378,11 +403,50 @@ try {
     certo(fora.length === 0 && erros.length === 0, '   nenhum pedido para fora e nenhum erro na consola', [...fora, ...erros]);
     await ctx.close();
   }
+
+  /* ============================================================ 7 */
+  secao('a loja em «Brevemente» (shop.mode): um carrinho guardado no browser não aparece nem chega ao checkout');
+  {
+    construirSiteBrevemente();
+    const settingsB = JSON.parse(readFileSync(join(SITE_BREVE, 'data', 'settings.json'), 'utf8'));
+    certo(settingsB.shop?.mode === 'brevemente' && JSON.parse(readFileSync(join(SITE, 'data', 'settings.json'), 'utf8')).shop?.mode === 'aberta',
+      'a mesma cópia publicada outra vez, com shop.mode = brevemente (e a das outras secções continua aberta)');
+    const portaB = await portaLivre(porta + 1);
+    const BASE_B = `http://localhost:${portaB}`;
+    fecharServidorBreve = await servir(SITE_BREVE, portaB);
+    const w = novoWorker(BASE_B, SITE_BREVE);
+    const carrinho = noCarrinho(publicado, [JANTE, 2], [SEMI_CONTI, 1]);
+    for (const [largura, altura] of [[1280, 900], [375, 812]]) {
+      const { ctx, page, fora, erros } = await novaPagina(BASE_B, w, { largura, altura });
+      await ctx.addInitScript((c) => { try { localStorage.setItem('ap-cart-v2', JSON.stringify(c)); } catch (e) { /* sem armazenamento */ } }, carrinho);
+      for (const pagina of ['index.html', 'loja.html', 'checkout.html']) {
+        await page.goto(`${BASE_B}/${pagina}`);
+        await page.waitForLoadState('load');
+        await page.waitForTimeout(300);
+        const v = await page.evaluate(() => ({
+          loja: document.querySelectorAll('[data-cart-open], [data-cart-count], #cart, #catalog-grid, #co-form, #co-submit, [data-add]').length,
+          titulo: [...document.querySelectorAll('main h1')].map((h) => h.textContent.trim()),
+          botoes: [...document.querySelectorAll('main .breve__accoes a')].map((a) => [a.textContent.trim(), a.getAttribute('href')]),
+          carrinho: localStorage.getItem('ap-cart-v2'),
+        }));
+        certo(v.loja === 0, `${pagina} a ${largura}: nenhum carrinho, contador, produto nem formulário`, v);
+        if (pagina !== 'index.html') {
+          certo(JSON.stringify(v.titulo) === '["Brevemente"]' && v.botoes.length === 2 && v.botoes[0][0] === 'WhatsApp' && /^https:\/\/wa\.me\/351935218857\?text=/.test(v.botoes[0][1])
+            && v.botoes[1][0] === 'Ligar 935 218 857' && v.botoes[1][1] === 'tel:+351935218857', `${pagina} a ${largura}: «Brevemente», com o WhatsApp e «Ligar 935 218 857»`, v);
+        }
+        certo(v.carrinho === JSON.stringify(carrinho), `${pagina} a ${largura}: o carrinho guardado fica como estava (nada o lê, mostra ou manda)`);
+      }
+      certo(!w.respostas.length, `a ${largura}: nenhum pedido ao Worker dos pagamentos`, w.respostas);
+      certo(fora.length === 0 && erros.length === 0, `a ${largura}: nenhum pedido para fora e nenhum erro na consola`, [...fora, ...erros]);
+      await ctx.close();
+    }
+  }
 } catch (e) {
   certo(false, 'a bateria correu até ao fim', String(e && e.stack || e).slice(0, 1500));
 } finally {
   if (browser) await browser.close();
   if (fecharServidor) await fecharServidor();
+  if (fecharServidorBreve) await fecharServidorBreve();
   rmSync(TMP, { recursive: true, force: true });
 }
 

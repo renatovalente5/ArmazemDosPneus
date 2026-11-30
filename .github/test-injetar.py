@@ -61,6 +61,12 @@ def ler(rel):
 SITE = json.loads(ler('data/site.json'))
 EMPRESA = json.loads(ler('data/empresa.json'))
 SETTINGS = json.loads(ler('data/settings.json'))
+# A LOJA NO SITE (30 nov 2026): o data/settings.json pode estar em «Brevemente»
+# (shop.mode). Esta bateria fala da loja aberta, como sempre falou; os dois
+# estados — e os dados do repositório tal como estão — provam-se em «a loja no
+# site, nas páginas verdadeiras».
+SETTINGS_DO_REPOSITORIO = copy.deepcopy(SETTINGS)
+SETTINGS['shop'] = {'mode': 'aberta'}
 PAGINAS = sorted(p.relative_to(RAIZ).as_posix() for p in RAIZ.rglob('*.html')
                  if not ({'.git', '_site', '_source', 'node_modules', 'worker', '.github'} & set(p.relative_to(RAIZ).parts)))
 HTML = {rel: ler(rel) for rel in PAGINAS}
@@ -87,6 +93,14 @@ def visivel(html):
     """O HTML sem comentários (os marcadores e as notas para quem mantém o
     site): é o que o browser e o Google lêem."""
     return re.sub(r'<!--.*?-->', '', html, flags=re.S)
+
+
+def so_o_ramo(html, aberta):
+    """A página em bruto só com o ramo da loja que vale (a publicação tira o
+    outro; os marcadores ficam)."""
+    if aberta:
+        return re.sub(r'(<!--ap:loja senao-->).*?(<!--/ap:loja-->)', r'\1\2', html, flags=re.S)
+    return re.sub(r'(<!--ap:loja se=aberta-->).*?(<!--ap:loja senao-->)', r'\1\2', html, flags=re.S)
 
 
 def site_publicado(site=None, empresa=None, settings=None):
@@ -116,8 +130,9 @@ for rel in PAGINAS:
     # Só o JSON-LD (reescrito) e os ramos das variantes que não servem mudam.
     limpo = lambda t: re.sub(r'<script\b[^>]*data-ap-jsonld[^>]*>.*?</script>', '', t, flags=re.S)
     # Os Termos e o checkout têm variantes (portes, devolução): a página em bruto
-    # mostra os dois ramos, a publicada só o que vale.
-    igual = visivel(limpo(depois)) == visivel(limpo(HTML[rel])) or rel in ('legal/termos.html', 'checkout.html')
+    # mostra os dois ramos, a publicada só o que vale. A da loja (aberta aqui)
+    # tira-se da página em bruto como a publicação a tira.
+    igual = visivel(limpo(depois)) == visivel(limpo(so_o_ramo(HTML[rel], True))) or rel in ('legal/termos.html', 'checkout.html')
     certo(igual, f'{rel}: injectar os dados de hoje não muda nada do que se vê (os valores de reserva são os de hoje)')
     certo(I.injetar_html(depois, d0, rel) == depois, f'{rel}: injectar outra vez dá o mesmo')
 termos = visivel(I.injetar_html(HTML['legal/termos.html'], d0, 'legal/termos.html'))
@@ -238,6 +253,61 @@ for mau, porque in (('<!--ap:loja se=brevemente-->x<!--ap:loja senao-->y<!--/ap:
                     ('<!--ap:loja-->x<!--/ap:loja-->', 'tem de ser «se=aberta»'),
                     ('<!--ap:loja se=aberta-->x', 'abre e não fecha')):
     certo(porque in (falha_de(lambda: injetar(mau, com_loja({'mode': 'brevemente'}))) or ''), f'a loja mal escrita ({mau[:40]}…): a página pára', falha_de(lambda: injetar(mau, com_loja({'mode': 'brevemente'}))))
+
+# =============================================================================
+secao('a loja no site, nas páginas verdadeiras (aberta e em «Brevemente»)')
+s_breve = copy.deepcopy(SETTINGS); s_breve['shop'] = {'mode': 'brevemente'}
+s_sem_loja = copy.deepcopy(SETTINGS); s_sem_loja.pop('shop')
+pub_aberta = site_publicado()
+pub_breve = site_publicado(settings=s_breve)
+sem_jsonld = lambda t: re.sub(r'<script\b[^>]*data-ap-jsonld[^>]*>.*?</script>', '', t, flags=re.S)
+main_de = lambda t: (re.search(r'<main\b.*?</main>', t, re.S) or re.search(r'$', t)).group(0)
+rodape_de = lambda t: ''.join(re.findall(r'<footer\b.*?</footer>', t, re.S))
+com_marcadores = [rel for rel in PAGINAS if '<!--ap:loja se=aberta-->' in HTML[rel]]
+certo(set(com_marcadores) == set(PAGINAS), f'os marcadores da loja estão nas {len(com_marcadores)} páginas (início, loja, checkout, obrigado, 404 e as legais)', sorted(set(PAGINAS) - set(com_marcadores)))
+certo(site_publicado(settings=s_sem_loja) == pub_aberta, 'sem o «shop» (os dados de antes): as páginas saem iguais às da loja aberta')
+certo(not [rel for rel, t in pub_aberta.items() if 'Brevemente' in t], 'aberta: nenhuma página diz «Brevemente»')
+LOJA_ABERTA = ('data-cart-open', 'data-cart-count', 'id="cart"', 'id="catalog-grid"', 'id="co-form"', 'id="co-submit"', 'assets/js/catalog.js', 'assets/js/cart.js', 'assets/js/checkout.js', 'href="#loja"')
+restos = {rel: [x for x in LOJA_ABERTA if x in t] for rel, t in pub_breve.items()}
+certo(not any(restos.values()), 'em Brevemente nenhuma página tem o carrinho (botão, contador, gaveta), os produtos, o formulário do checkout, os scripts da loja nem a secção #loja', {k: v for k, v in restos.items() if v})
+certo(all(x in ''.join(pub_aberta.values()) for x in LOJA_ABERTA), '   (e a loja aberta tem-nos todos: a prova sabe dizer «está lá»)')
+TRES = ('Envios e portes', 'Devoluções e reembolsos', 'Cancelamento')
+certo(all(not any(x in rodape_de(t) for x in TRES) for t in pub_breve.values()) and all(all(x in rodape_de(t) for x in TRES) for t in pub_aberta.values()),
+      'em Brevemente nenhum rodapé tem as três ligações da loja; com ela aberta, todos as têm')
+certo(all('Termos &amp; Condições' in rodape_de(t) for t in pub_breve.values()), '   e os Termos continuam em todos os rodapés')
+WA_BREVE = 'href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Queria%20saber%20o%20pre%C3%A7o%20de%20uns%20pneus."'
+for rel in ('loja.html', 'checkout.html'):
+    m = main_de(pub_breve[rel])
+    certo('<span class="eyebrow">Loja online</span>' in m and '>Brevemente</h1>' in m and 'Enquanto não abre, peça os seus pneus por telefone ou WhatsApp.' in m
+          and WA_BREVE in m and 'href="tel:+351935218857" data-ap-href="tel">Ligar 935 218 857</a>' in m and '(Chamada para a rede móvel nacional)' in m and m.count('<a ') == 2,
+          f'{rel} em Brevemente: «Loja online», «Brevemente», a frase, e os botões WhatsApp e «Ligar» com o telefone e a nota', m[:300])
+c_outro = copy.deepcopy(SITE); c_outro['contactos'].update(telefone='912 345 678', whatsapp='351912345678', nota_chamada='(Chamada para a rede fixa nacional)')
+pub_outro = site_publicado(site=c_outro, settings=s_breve)
+for rel in ('loja.html', 'checkout.html'):
+    m = main_de(pub_outro[rel])
+    certo('wa.me/351912345678?text=Ol%C3%A1%21%20Queria' in m and 'href="tel:+351912345678"' in m and 'Ligar 912 345 678' in m and '(Chamada para a rede fixa nacional)' in m
+          and '935 218 857' not in m and '351935218857' not in m, f'{rel} em Brevemente: o bloco leva o telefone, o WhatsApp e a nota do painel (e nada dos de reserva)')
+ETIQUETA = re.escape('<span class="breve-etiqueta">Brevemente</span>')
+for rel in ('index.html', 'loja.html'):
+    for onde, re_nav in (('cabeçalho', r'<nav class="nav__primary".*?</nav>'), ('menu do telemóvel', r'<nav class="mobile-menu__nav".*?</nav>'), ('rodapé', r'<nav class="footer__col".*?</nav>')):
+        nav = re.search(re_nav, pub_breve[rel], re.S).group(0)
+        certo(re.search(r'<a href="loja\.html"[^>]*>(?:<span>0\d</span> )?Loja ' + ETIQUETA + '</a>', nav) is not None, f'{rel} em Brevemente, {onde}: «Loja» com a etiqueta', nav[:200])
+certo(main_de(pub_breve['obrigado.html']) == main_de(pub_aberta['obrigado.html']), 'obrigado.html: o conteúdo é o mesmo nos dois estados (serve as encomendas já feitas)')
+certo('<a class="co-back" href="loja.html">← Loja</a>' in pub_breve['checkout.html'] and '<a class="co-back" href="loja.html">Loja →</a>' in pub_breve['obrigado.html'],
+      'em Brevemente, os cabeçalhos do checkout e do obrigado deixam o «Continuar a comprar» e ligam à Loja')
+# E os dados do repositório, como estão (hoje, em «Brevemente»).
+d_rep = dados(settings=SETTINGS_DO_REPOSITORIO)
+aberta_rep = d_rep.loja_aberta
+print(f'    (o data/settings.json do repositório: shop.mode = {(SETTINGS_DO_REPOSITORIO.get("shop") or {}).get("mode")!r} → loja {"aberta" if aberta_rep else "em Brevemente"})')
+mal = []
+for rel in PAGINAS:
+    depois = I.injetar_html(HTML[rel], d_rep, rel)
+    if I.injetar_html(depois, d_rep, rel) != depois:
+        mal.append(f'{rel}: injectar outra vez muda')
+    outras_variantes = rel == 'legal/termos.html' or (rel == 'checkout.html' and aberta_rep)
+    if not outras_variantes and visivel(sem_jsonld(depois)) != visivel(sem_jsonld(so_o_ramo(HTML[rel], aberta_rep))):
+        mal.append(f'{rel}: muda mais do que o ramo da loja')
+certo(not mal, 'com os dados do repositório: cada página sai com o ramo da loja que vale e o resto como está escrito, e injectar outra vez dá o mesmo', mal)
 
 # =============================================================================
 secao('os atributos e as metas')

@@ -19,12 +19,12 @@
     <div class="stripe" aria-hidden="true"></div>
     <div class="container co-header__in">
       <a href="./" aria-label="Armazém dos Pneus — início"><img src="assets/img/logo.png" alt="Armazém dos Pneus" class="co-header__logo" /></a>
-      <a class="co-back" href="loja.html">← Continuar a comprar</a>
+      <a class="co-back" href="loja.html"><!--ap:loja se=aberta-->← Continuar a comprar<!--ap:loja senao-->← Loja<!--/ap:loja--></a>
     </div>
   </header>
 
   <main class="co container" id="checkout">
-    <h1 class="co__title">Finalizar encomenda</h1>
+    <!--ap:loja se=aberta--><h1 class="co__title">Finalizar encomenda</h1>
 
     <!-- Art. 7.º do DL 24/2014: restrições de entrega e meios de pagamento têm
          de ser indicadas o mais tardar no início do processo de encomenda. -->
@@ -186,7 +186,16 @@
           </p>
         </div>
       </aside>
-    </form>
+    </form><!--ap:loja senao--><div class="breve">
+      <span class="eyebrow">Loja online</span>
+      <h1 class="section-title">Brevemente</h1>
+      <p class="section-lead">Enquanto não abre, peça os seus pneus por telefone ou WhatsApp.</p>
+      <p class="breve__accoes">
+        <a class="btn btn--primary btn--lg" href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Queria%20saber%20o%20pre%C3%A7o%20de%20uns%20pneus." data-ap-href="whatsapp" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="btn btn--ghost btn--lg" href="tel:+351935218857" data-ap-href="tel">Ligar <!--ap:telefone-->935 218 857<!--/ap:telefone--></a>
+      </p>
+      <p class="breve__nota"><!--ap:nota-chamada-->(Chamada para a rede móvel nacional)<!--/ap:nota-chamada--></p>
+    </div><!--/ap:loja-->
   </main>
 
   <footer class="legal-footer">
@@ -197,9 +206,9 @@
         <li><a href="legal/privacidade.html">Privacidade</a></li>
         <li><a href="legal/cookies.html">Cookies</a></li>
         <li><a href="legal/termos.html">Termos &amp; Condições</a></li>
-        <li><a href="legal/termos.html#entrega">Envios e portes</a></li>
+        <!--ap:loja se=aberta--><li><a href="legal/termos.html#entrega">Envios e portes</a></li>
         <li><a href="legal/livre-resolucao.html">Devoluções e reembolsos</a></li>
-        <li><a href="legal/termos.html#cancelamento">Cancelamento</a></li>
+        <li><a href="legal/termos.html#cancelamento">Cancelamento</a></li><!--ap:loja senao--><!--/ap:loja-->
         <li class="footer__legal-livro">
           <!-- legal-comum:livro v1.1.0 -->
           <a class="lr-discreto" data-ap-href="livro-reclamacoes" href="https://www.livroreclamacoes.pt/inicio" target="_blank" rel="noopener" lang="pt"><svg class="lr-icone" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor"><path fill-rule="evenodd" d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm1 0v20h1.2V2H7Zm3.8 5.2h5.4a.8.8 0 0 1 0 1.6h-5.4a.8.8 0 0 1 0-1.6Zm0 4h5.4a.8.8 0 0 1 0 1.6h-5.4a.8.8 0 0 1 0-1.6Zm0 4h3.4a.8.8 0 0 1 0 1.6h-3.4a.8.8 0 0 1 0-1.6Z"/></svg><span>Livro de Reclamações</span><span class="lr-sr"> (abre numa nova janela)</span></a>
@@ -208,6 +217,6 @@
       </ul>
     </div>
   </footer>
-  <script src="assets/js/checkout.js" defer></script>
+  <!--ap:loja se=aberta--><script src="assets/js/checkout.js" defer></script><!--ap:loja senao--><script src="assets/js/main.js" defer></script><!--/ap:loja-->
 </body>
 </html>

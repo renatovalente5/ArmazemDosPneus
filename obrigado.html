@@ -19,7 +19,7 @@
     <div class="stripe" aria-hidden="true"></div>
     <div class="container co-header__in">
       <a href="./" aria-label="Armazém dos Pneus — início"><img src="assets/img/logo.png" alt="Armazém dos Pneus" class="co-header__logo" /></a>
-      <a class="co-back" href="loja.html">Continuar a comprar →</a>
+      <a class="co-back" href="loja.html"><!--ap:loja se=aberta-->Continuar a comprar →<!--ap:loja senao-->Loja →<!--/ap:loja--></a>
     </div>
   </header>
 
@@ -102,9 +102,9 @@
         <li><a href="legal/privacidade.html">Privacidade</a></li>
         <li><a href="legal/cookies.html">Cookies</a></li>
         <li><a href="legal/termos.html">Termos &amp; Condições</a></li>
-        <li><a href="legal/termos.html#entrega">Envios e portes</a></li>
+        <!--ap:loja se=aberta--><li><a href="legal/termos.html#entrega">Envios e portes</a></li>
         <li><a href="legal/livre-resolucao.html">Devoluções e reembolsos</a></li>
-        <li><a href="legal/termos.html#cancelamento">Cancelamento</a></li>
+        <li><a href="legal/termos.html#cancelamento">Cancelamento</a></li><!--ap:loja senao--><!--/ap:loja-->
         <li class="footer__legal-livro">
           <!-- legal-comum:livro v1.1.0 -->
           <a class="lr-discreto" data-ap-href="livro-reclamacoes" href="https://www.livroreclamacoes.pt/inicio" target="_blank" rel="noopener" lang="pt"><svg class="lr-icone" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor"><path fill-rule="evenodd" d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm1 0v20h1.2V2H7Zm3.8 5.2h5.4a.8.8 0 0 1 0 1.6h-5.4a.8.8 0 0 1 0-1.6Zm0 4h5.4a.8.8 0 0 1 0 1.6h-5.4a.8.8 0 0 1 0-1.6Zm0 4h3.4a.8.8 0 0 1 0 1.6h-3.4a.8.8 0 0 1 0-1.6Z"/></svg><span>Livro de Reclamações</span><span class="lr-sr"> (abre numa nova janela)</span></a>
