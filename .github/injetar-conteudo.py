@@ -24,6 +24,8 @@ reserva que lá estão escritos.
   2. Variante:  <!--ap:portes se=a-combinar-->A<!--ap:portes senao-->B<!--/ap:portes-->
      Fica o ramo que a condição escolhe; o outro sai (os marcadores ficam, e
      injectar duas vezes dá o mesmo). Dentro de um ramo pode haver marcadores.
+     A da loja no site (<!--ap:loja se=aberta-->…<!--ap:loja senao-->…) escolhe
+     entre a loja aberta e em «Brevemente» (data/settings.json, shop.mode).
   3. Atributo:  <a href="…" data-ap-href="tel">  ou  data-ap-attr="data-map-embed:mapa-embed"
      Só esse atributo, dessa tag, é reescrito. Nos wa.me muda só o número: a
      mensagem pré-escrita (?text=…) fica como está.
@@ -67,7 +69,7 @@ MARCADORES = [
     'topo-sobretitulo', 'topo-titulo', 'topo-frase', 'topo-destaques',
     'sobre-titulo', 'sobre-texto', 'sobre-pontos', 'contactos-frase', 'rodape-frase',
     'portes', 'devolucao', 'custo-devolucao', 'prazo-entrega', 'prazo-maximo',
-    'ral', 'facebook', 'atualizacao',
+    'ral', 'facebook', 'loja', 'atualizacao',
 ]
 ATRIBUTOS = [
     'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto',
@@ -80,6 +82,7 @@ VARIANTES = {
     'portes': 'a-combinar',     # shipping.quote_later ligado
     'devolucao': 'loja-paga',   # returns.return_cost_eur vazio (ou zero)
     'facebook': 'existe',       # contactos.facebook preenchido
+    'loja': 'aberta',           # shop.mode não é «brevemente» (sem ele, aberta)
 }
 
 E_CONT = 'Contactos e horário'
@@ -297,6 +300,11 @@ class Dados:
             falha('O custo de devolução tem de ser um valor em euros, ou ficar vazio.', E_PRAZOS)
         # Vazio ou zero: a loja paga (o mesmo que o checkout diz).
         self.custo_devolucao = rc if (e_numero(rc) and rc > 0) else None
+        # A loja no site (30 nov 2026): em «Brevemente», as páginas saem sem a
+        # loja (o ramo «senão» da variante loja). Sem o «shop», ou com outro
+        # valor, aberta — como no Worker dos pagamentos e no JavaScript; um
+        # valor que não é «aberta» nem «brevemente» as regras param antes.
+        self.loja_aberta = not (isinstance(settings.get('shop'), dict) and settings['shop'].get('mode') == 'brevemente')
         # {página: 'AAAA-MM-DD'} — ver datas_das_mudancas(); o main() preenche-o.
         self.mudancas = {}
 
@@ -660,6 +668,8 @@ def condicao(nome, d):
         return d.custo_devolucao is None
     if nome == 'facebook':
         return bool(d.facebook)
+    if nome == 'loja':
+        return d.loja_aberta
     raise Falha(f'A variante «{nome}» não tem condição (defeito do injector).')
 
 

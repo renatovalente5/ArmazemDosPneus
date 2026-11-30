@@ -65,12 +65,14 @@ export const MARCADORES = [
   // O dono muda os portes, os prazos e o custo de devolução: os Termos acompanham-nos.
   'portes', 'devolucao', 'custo-devolucao', 'prazo-entrega', 'prazo-maximo',
   'ral', 'facebook',
+  // A loja no site, aberta ou em «Brevemente» (data/settings.json, shop.mode).
+  'loja',
   // «Última atualização» das páginas legais (o injector calcula-a do histórico).
   'atualizacao',
 ];
 /* Os marcadores que são variantes (<!--ap:x se=…-->A<!--ap:x senao-->B<!--/ap:x-->),
    e a condição de cada um. Os outros não levam condição. */
-export const VARIANTES = { portes: 'a-combinar', devolucao: 'loja-paga', facebook: 'existe' };
+export const VARIANTES = { portes: 'a-combinar', devolucao: 'loja-paga', facebook: 'existe', loja: 'aberta' };
 export const ATRIBUTOS = [
   'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto',
   'facebook', 'mapa-embed', 'mapa-link', 'ral-url', 'livro-reclamacoes',

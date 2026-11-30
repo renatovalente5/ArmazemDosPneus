@@ -153,7 +153,7 @@ for nome, esperado in casos.items():
     saida = injetar(f'<p><!--ap:{nome}-->RESERVA<!--/ap:{nome}--></p>', d)
     certo(saida == f'<p><!--ap:{nome}-->{esperado}<!--/ap:{nome}--></p>', f'{nome} → {esperado[:60] or "(vazio)"}', saida)
 testados = set(casos) | {'servicos', 'servicos-frase', 'marcas', 'topo-frase', 'topo-destaques', 'sobre-titulo', 'sobre-texto',
-                         'sobre-pontos', 'contactos-frase', 'rodape-frase', 'portes', 'devolucao', 'custo-devolucao', 'facebook', 'atualizacao'}
+                         'sobre-pontos', 'contactos-frase', 'rodape-frase', 'portes', 'devolucao', 'custo-devolucao', 'facebook', 'loja', 'atualizacao'}
 certo(testados == set(I.MARCADORES), 'todos os marcadores da lista têm um caso nesta bateria', ', '.join(sorted(set(I.MARCADORES) ^ testados)))
 
 bloco = injetar('<ul>\n      <!--ap:topo-destaques--><li>x</li><!--/ap:topo-destaques-->\n    </ul>', d)
@@ -193,6 +193,51 @@ certo('href="https://www.facebook.com/armazem.dospeneus/"' in injetar(FB), 'Face
 sem_fb = copy.deepcopy(SITE); sem_fb['contactos']['facebook'] = ''
 certo(visivel(injetar(FB, dados(site=sem_fb))) == '', 'Facebook vazio: a ligação sai')
 certo(injetar(V, dados(settings=s_cobrados)) == injetar(injetar(V, dados(settings=s_cobrados)), dados(settings=s_cobrados)), 'variante: injectar duas vezes dá o mesmo')
+
+# A loja no site (30 nov 2026): aberta, ou em «Brevemente». Sem o «shop» (os
+# dados de antes) vale aberta, como no Worker dos pagamentos e no JavaScript.
+LJ = '<!--ap:loja se=aberta-->ABERTA<!--ap:loja senao-->BREVEMENTE<!--/ap:loja-->'
+
+
+def com_loja(shop):
+    s = copy.deepcopy(SETTINGS)
+    if shop is None:
+        s.pop('shop', None)
+    else:
+        s['shop'] = shop
+    return dados(settings=s)
+
+
+def inj(html, d):
+    """injetar(), com a Falha como texto (uma página que pára não acaba a bateria)."""
+    try:
+        return injetar(html, d)
+    except I.Falha as e:
+        return f'FALHA: {e}'
+
+
+certo(inj(LJ, com_loja({'mode': 'aberta'})) == '<!--ap:loja se=aberta-->ABERTA<!--ap:loja senao--><!--/ap:loja-->', 'loja aberta: fica o primeiro ramo')
+certo(inj(LJ, com_loja({'mode': 'brevemente'})) == '<!--ap:loja se=aberta--><!--ap:loja senao-->BREVEMENTE<!--/ap:loja-->', 'loja em Brevemente: fica o «senão»')
+certo(inj(LJ, com_loja(None)) == '<!--ap:loja se=aberta-->ABERTA<!--ap:loja senao--><!--/ap:loja-->', 'sem «shop» (os dados de antes): aberta')
+certo(all(visivel(inj(LJ, com_loja(x))) == 'ABERTA' for x in ({}, {'mode': 'fechada'}, {'mode': 'Brevemente'}, 'brevemente', [])),
+      'um «shop» estranho (que as regras param antes) não fecha a loja nem pára o injector: aberta')
+certo(getattr(com_loja({'mode': 'brevemente'}), 'loja_aberta', None) is False and getattr(com_loja({'mode': 'aberta'}), 'loja_aberta', None) is True and getattr(com_loja(None), 'loja_aberta', None) is True,
+      'Dados.loja_aberta: False só com «brevemente»')
+LT = ('<!--ap:loja se=aberta--><a href="loja.html">Ver pneus</a><!--ap:loja senao-->'
+      '<a href="https://wa.me/351000000000?text=Ol%C3%A1%21%20Queria%20saber%20o%20pre%C3%A7o%20de%20uns%20pneus." data-ap-href="whatsapp">WhatsApp</a>'
+      '<a href="tel:+351000000000" data-ap-href="tel">Ligar <!--ap:telefone-->000 000 000<!--/ap:telefone--></a>'
+      '<small><!--ap:nota-chamada-->x<!--/ap:nota-chamada--></small><!--/ap:loja-->')
+lt = inj(LT, com_loja({'mode': 'brevemente'}))
+certo(visivel(lt) == ('<a href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Queria%20saber%20o%20pre%C3%A7o%20de%20uns%20pneus." data-ap-href="whatsapp">WhatsApp</a>'
+                      '<a href="tel:+351935218857" data-ap-href="tel">Ligar 935 218 857</a><small>(Chamada para a rede móvel nacional)</small>'),
+      'em Brevemente, o telefone, a ligação tel:, o WhatsApp (com a mensagem) e a nota da chamada do «senão» são escritos como os de fora', visivel(lt))
+certo(not lt.startswith('FALHA') and inj(lt, com_loja({'mode': 'brevemente'})) == lt and inj(inj(LT, com_loja({'mode': 'aberta'})), com_loja({'mode': 'aberta'})) == inj(LT, com_loja({'mode': 'aberta'})),
+      'a loja: injectar duas vezes dá o mesmo, nos dois estados')
+certo(visivel(inj(LT, com_loja({'mode': 'aberta'}))) == '<a href="loja.html">Ver pneus</a>', 'aberta: só o ramo da loja, sem nada do «senão»')
+for mau, porque in (('<!--ap:loja se=brevemente-->x<!--ap:loja senao-->y<!--/ap:loja-->', 'tem de ser «se=aberta»'),
+                    ('<!--ap:loja-->x<!--/ap:loja-->', 'tem de ser «se=aberta»'),
+                    ('<!--ap:loja se=aberta-->x', 'abre e não fecha')):
+    certo(porque in (falha_de(lambda: injetar(mau, com_loja({'mode': 'brevemente'}))) or ''), f'a loja mal escrita ({mau[:40]}…): a página pára', falha_de(lambda: injetar(mau, com_loja({'mode': 'brevemente'}))))
 
 # =============================================================================
 secao('os atributos e as metas')

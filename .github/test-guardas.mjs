@@ -883,6 +883,8 @@ try {
   certo(H('<!--ap:telefone se=existe-->a<!--/ap:telefone-->').some((p) => /não é uma variante/.test(p.mensagem)), 'condição num marcador que não é variante: pára');
   certo(H('<!--ap:morada-linha--><!--ap:nif-->1<!--/ap:nif--><!--/ap:morada-linha-->').some((p) => /trocado por inteiro/.test(p.mensagem)), 'marcador dentro de outro que é trocado por inteiro: pára');
   certo(H('<!--ap:devolucao se=loja-paga-->a<!--ap:devolucao senao-->b <!--ap:custo-devolucao-->1<!--/ap:custo-devolucao--><!--/ap:devolucao-->').length === 0, 'marcador dentro de um ramo de uma variante: bem');
+  certo(H('<!--ap:loja se=aberta-->a<!--ap:loja senao--><a data-ap-href="tel" href="#"><!--ap:telefone-->1<!--/ap:telefone--></a><!--/ap:loja-->').length === 0, 'a variante da loja (aberta ou Brevemente), com o telefone no «senão»: bem');
+  certo(H('<!--ap:loja se=brevemente-->a<!--/ap:loja-->').some((p) => /tem de ser «se=aberta»/.test(p.mensagem)) && H('<!--ap:loja-->a<!--/ap:loja-->').some((p) => /é uma variante/.test(p.mensagem)), 'a loja com outra condição, ou sem nenhuma: pára');
 
   secao('o injector e a guarda falam a mesma língua');
   {
@@ -938,6 +940,8 @@ try {
       [['returns', 'return_cost_eur'], [null, 0, 6.5, 6.555, -1, '5', 1000, 1000.01, true]],
       [['returns'], [null, [], 'x', {}]],
       [['shipping', 'quote_later'], [true, false, null, 'sim', 1]],
+      [['shop', 'mode'], ['aberta', 'brevemente', 'fechada', 'Brevemente', '', null, 1]],
+      [['shop'], [null, [], 'brevemente', {}]],
     ]) for (const v of valores) juntar(`settings.${cam.join('.')} = ${JSON.stringify(v)}`, (d) => definirEm(d.settings, cam, clonar(v)));
     const textos = (alfabeto, max) => { const out = []; let nivel = ['']; for (let n = 1; n <= max; n++) { nivel = nivel.flatMap((t) => alfabeto.map((c) => t + c)); out.push(...nivel); } return out; };
     for (const t of textos(['a', '*', ' ', '\n'], 5)) juntar(`rodape.frase = ${JSON.stringify(t)}`, (d) => { d.site.textos.rodape.frase = t; });
