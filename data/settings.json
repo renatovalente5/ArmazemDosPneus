@@ -51,5 +51,8 @@
   "payment": {
     "mode": "online",
     "note": ""
+  },
+  "shop": {
+    "mode": "brevemente"
   }
 }

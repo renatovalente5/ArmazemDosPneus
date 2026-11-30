@@ -21,7 +21,8 @@
  * CADA PROBLEMA TEM UMA CLASSE:
  *   · bloqueia   — a publicação pára. Só o que não se consegue pôr num estado
  *                  seguro sem inventar um valor: JSON ilegível, a forma dos
- *                  ficheiros, o interruptor dos pagamentos, os portes, os prazos
+ *                  ficheiros, o estado da loja no site (aberta ou em
+ *                  «Brevemente»), o interruptor dos pagamentos, os portes, os prazos
  *                  e o custo de devolução (vão para os Termos), e os dados que a
  *                  lei obriga (contactos, empresa).
  *   · neutraliza — um produto. Na cópia PUBLICADA do products.json (a que o
@@ -81,6 +82,9 @@ export const CATEGORIAS = ['Pneus Novos', 'Pneus Seminovos', 'Jantes', 'Baterias
 export const ESTADOS = ['Novo', 'Seminovo'];
 export const ESTACOES = ['', 'Verão', 'Inverno', '4 Estações'];
 export const MODOS_PAGAMENTO = ['online', 'reserva'];
+/* A loja no site (30 nov 2026): aberta, ou em «Brevemente» — o site deixa de
+   deixar comprar e o Worker dos pagamentos recusa as encomendas novas. */
+export const MODOS_LOJA = ['aberta', 'brevemente'];
 export const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
 export const ICONES_SERVICOS = ['montagem', 'alinhamento', 'furos', 'travoes', 'amortecedores', 'oleo', 'embraiagem', 'distribuicao', 'ac', 'generico'];
 
@@ -146,7 +150,8 @@ export const CUSTO_DEVOLUCAO_MAX = 1000;
 export const BLOQUEADOS = ['store', 'shipping.free_pickup'];
 
 /* AS SECÇÕES DE TOPO DO settings.json QUE O PAINEL PODE CRIAR: as do ecrã
-   «Loja online» (pagamentos, portes, prazos, devoluções, montagem). O Pages
+   «Loja online» (a loja no site, pagamentos, portes, prazos, devoluções,
+   montagem). O Pages
    CMS omite ao gravar as secções que ficam vazias (memória
    pages-cms-apaga-chaves): um settings.json sem «returns» deixava o dono sem
    forma de pôr o custo de devolução, porque qualquer chave de topo nova
@@ -155,7 +160,7 @@ export const BLOQUEADOS = ['store', 'shipping.free_pickup'];
    lista continua recusada (chave_nova): nenhum ecrã a escreve, e um defeito do
    painel não pode inventar secções. O que vai dentro de uma secção nova passa
    pelas regras de sempre (problemas()). */
-export const SECCOES_DEFINICOES = ['payment', 'shipping', 'delivery', 'returns', 'mounting'];
+export const SECCOES_DEFINICOES = ['shop', 'payment', 'shipping', 'delivery', 'returns', 'mounting'];
 
 const RE_SKU = /^[a-z0-9][a-z0-9-]{0,79}$/;
 /* As fotografias vivem em assets/uploads. O Pages CMS e o painel gravam com a
@@ -624,6 +629,13 @@ function problemasDasDefinicoes(lido, lista) {
   const bloqueia = (chave, ecra, campo, mensagem) => lista.push({ classe: 'bloqueia', chave: `settings:${chave}`, ficheiro, ecra, campo, mensagem });
   const avisa = (chave, ecra, campo, mensagem) => lista.push({ classe: 'avisa', chave: `settings:${chave}`, ficheiro, ecra, campo, mensagem });
   if (!eObjecto(s)) { bloqueia('forma', 'Loja online', undefined, 'As definições da loja não têm a forma certa. Só o Renato as pode corrigir.'); return; }
+
+  /* A loja no site: «aberta» ou «brevemente». O injector, o Worker dos
+     pagamentos e o JavaScript lêem a falta como «aberta»; aqui, como o
+     interruptor dos pagamentos, a falta (ou outro valor) pára. */
+  if (!eObjecto(s.shop) || !MODOS_LOJA.includes(s.shop.mode)) {
+    bloqueia('shop.mode', 'Loja online › A loja no site', 'shop.mode', 'O estado da loja no site não está gravado (Aberta ou Brevemente).');
+  }
 
   // Pagamentos: o interruptor de emergência. Ausente seria «ligado» em silêncio.
   const E_PAG = 'Loja online › Pagamentos';

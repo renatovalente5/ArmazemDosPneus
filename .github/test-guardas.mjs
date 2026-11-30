@@ -20,6 +20,8 @@
  *     ele saiu na fase G, mas os dados antigos ficaram assim;
  *   · cada regra com um caso e a classe certa — um produto partido nunca dá
  *     exit 1, e sai de venda na cópia publicada sem mexer no ficheiro;
+ *   · o estado da loja no site (30 nov 2026): «aberta» ou «brevemente»; em
+ *     falta ou com outro valor pára, e «shop» é uma secção da Loja online;
  *   · 30 problemas → 9 anotações + «e mais 21», e os 30 no resumo;
  *   · o Worker dos pagamentos (worker/src/termos.js) aceita tudo o que estas
  *     regras aceitam nos campos que repete aos clientes — caso a caso e ao
@@ -253,11 +255,17 @@ try {
      de hoje, para a pergunta ser a de sempre — «as gravações do Pages CMS
      teriam parado a publicação?» — e não «faltava um ficheiro que não
      existia». */
+  /* E os de antes do interruptor da loja (30 nov 2026) não tinham «shop»: entra
+     «aberta», o estado em que o site estava, pela mesma razão. */
   const noCommit = (c) => {
     const dados = {};
     for (const [qual, rel] of Object.entries(R.FICHEIROS)) {
       try { dados[qual] = execFileSync('git', ['-C', RAIZ, 'show', `${c}:${rel}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { dados[qual] = R.OBRIGATORIOS.includes(qual) ? TEXTO[qual] : undefined; }
     }
+    try {
+      const s = JSON.parse(dados.settings);
+      if (s && typeof s === 'object' && !Array.isArray(s) && !('shop' in s)) dados.settings = { ...s, shop: { mode: 'aberta' } };
+    } catch { /* ilegível ou em falta: fica como estava, e as regras dizem-no */ }
     const arvore = new Set(git('ls-tree', '-r', '--name-only', c, '--', 'assets/uploads').trim().split('\n'));
     return R.problemas(dados, { imagemExiste: (x) => arvore.has(x.replace(/^\/+/, '')) });
   };
@@ -348,6 +356,8 @@ try {
     ['settings.json ilegível', (d) => { d.settings = '{'; }, 'bloqueia', 'settings:ilegivel'],
     ['interruptor dos pagamentos em falta', (d) => { delete d.settings.payment.mode; }, 'bloqueia', 'settings:payment.mode'],
     ['interruptor dos pagamentos «offline»', (d) => { d.settings.payment.mode = 'offline'; }, 'bloqueia', 'settings:payment.mode'],
+    ['estado da loja no site em falta', (d) => { delete d.settings.shop; }, 'bloqueia', 'settings:shop.mode'],
+    ['estado da loja no site «fechada»', (d) => { d.settings.shop = { mode: 'fechada' }; }, 'bloqueia', 'settings:shop.mode'],
     ['«portes combinados» em falta', (d) => { delete d.settings.shipping.quote_later; }, 'avisa', 'settings:shipping.quote_later:em-falta'],
     ['«portes combinados» como texto', (d) => { d.settings.shipping.quote_later = 'sim'; }, 'bloqueia', 'settings:shipping.quote_later'],
     ['portes cobrados e tabela vazia', (d) => { d.settings.shipping.quote_later = false; d.settings.shipping.tiers = []; }, 'bloqueia', 'settings:shipping.tiers'],
@@ -383,6 +393,8 @@ try {
     ['2 a 5 dias úteis, nunca mais de 7 dias', (d) => { Object.assign(d.settings.delivery, { estimate_min_days: 2, estimate_max_days: 5, max_days: 7 }); }],
     ['até 20 dias úteis, nunca mais de 28 dias', (d) => { Object.assign(d.settings.delivery, { estimate_min_days: 10, estimate_max_days: 20, max_days: 28 }); }],
     ['portes cobrados com a tabela de hoje', (d) => { d.settings.shipping.quote_later = false; }],
+    ['a loja aberta', (d) => { d.settings.shop = { mode: 'aberta' }; }],
+    ['a loja em Brevemente', (d) => { d.settings.shop = { mode: 'brevemente' }; }],
     ['preço 76,90 (76.9*100 não é inteiro em vírgula flutuante)', prod(JANTE, (p) => { p.price_eur = 76.9; })],
   ];
   for (const [desc, mudar, classe, chave, efeito] of CASOS) {
@@ -414,6 +426,34 @@ try {
     rmSync(dir, { recursive: true, force: true });
   }
   certo(cliFalhas.length === 0 && cliProdutos > 20 && cliBloqueia > 20, `a guarda verdadeira: ${cliProdutos} produtos partidos saem com 0, ${cliBloqueia} problemas de estrutura saem com 1`, cliFalhas.join(' | '));
+
+  /* ================================================================== */
+  /* O INTERRUPTOR DA LOJA NO SITE (30 nov 2026): «Aberta» ou «Brevemente».
+     Como o dos pagamentos, em falta ou com outro valor PÁRA a publicação: no
+     código (o injector, o Worker dos pagamentos, o JavaScript) a falta vale
+     «aberta», mas um settings.json sem ele não publica. */
+  secao('o estado da loja no site: Aberta ou Brevemente');
+  {
+    const MSG = 'O estado da loja no site não está gravado (Aberta ou Brevemente).';
+    const daLoja = (mudar) => { const d = dadosDeHoje(); mudar(d.settings); return R.problemas(d, { imagemExiste: existeHoje }).filter((p) => p.chave === 'settings:shop.mode'); };
+    certo(JSON.stringify(R.MODOS_LOJA) === '["aberta","brevemente"]', 'MODOS_LOJA: «aberta» e «brevemente»', JSON.stringify(R.MODOS_LOJA));
+    for (const [desc, mudar] of [
+      ['sem «shop»', (s) => { delete s.shop; }],
+      ['«shop» sem o modo', (s) => { s.shop = {}; }],
+      ['«fechada»', (s) => { s.shop = { mode: 'fechada' }; }],
+      ['«Aberta», com maiúscula', (s) => { s.shop = { mode: 'Aberta' }; }],
+      ['o modo a null', (s) => { s.shop = { mode: null }; }],
+      ['«shop» como texto', (s) => { s.shop = 'aberta'; }],
+    ]) {
+      const l = daLoja(mudar);
+      certo(l.length === 1 && l[0].classe === 'bloqueia' && l[0].mensagem === MSG && l[0].ecra === 'Loja online › A loja no site' && l[0].campo === 'shop.mode' && l[0].ficheiro === 'data/settings.json',
+        `${desc} → um «bloqueia» (settings:shop.mode) no ecrã «Loja online › A loja no site», com a mensagem certa`, JSON.stringify(l));
+    }
+    for (const modo of ['aberta', 'brevemente']) certo(daLoja((s) => { s.shop = { mode: modo }; }).length === 0, `«${modo}» → nenhum problema com essa chave`);
+    const semShop = clonar(HOJE.settings); delete semShop.shop;
+    certo(R.SECCOES_DEFINICOES.includes('shop') && JSON.stringify(R.mudancasBloqueadas(semShop, { ...clonar(semShop), shop: { mode: 'brevemente' } })) === '[]',
+      '«shop» é uma secção da Loja online: num settings.json que não a tem, o painel pode criá-la (deixa de contar como chave de topo nova)');
+  }
 
   /* ================================================================== */
   secao('site.json e empresa.json (fase A2)');
@@ -659,7 +699,7 @@ try {
 
   /* ================================================================== */
   secao('varrimento: apagar cada chave, uma a uma');
-  const ECRAS = /^(Produtos( › .+)?|Loja online( › (Pagamentos|Portes|Levantamento|Prazos e devoluções|Montagem))?|Fotografias do site|Contactos e horário|Serviços|Textos da página inicial|Dados da empresa|Publicação)$/;
+  const ECRAS = /^(Produtos( › .+)?|Loja online( › (A loja no site|Pagamentos|Portes|Levantamento|Prazos e devoluções|Montagem))?|Fotografias do site|Contactos e horário|Serviços|Textos da página inicial|Dados da empresa|Publicação)$/;
   const CAMINHO_JSON = /\b(price_eur|weight_kg|label_[a-z_]+|eprel_id|tread_mm|warranty_months|return_cost_eur|max_days|estimate_[a-z_]+|quote_later|payment\.mode|[a-z]+\.[a-z]+\.[a-z]+)\b/;
   const bemDito = (p) => ECRAS.test(p.ecra) && p.mensagem && p.mensagem.length > 15 && !CAMINHO_JSON.test(p.mensagem);
   const OBRIG_PRODUTO = { sku: 'neutraliza', available: 'neutraliza', price_eur: 'neutraliza', stock: 'neutraliza', weight_kg: 'neutraliza', name: 'neutraliza', condition: 'neutraliza', featured: 'avisa', hidden: 'avisa', snow_3pmsf: 'avisa', ice_grip: 'avisa', category: 'avisa' };
@@ -767,7 +807,7 @@ try {
       for (const b of R.BLOQUEADOS.filter((x) => x.startsWith(`${k}.`))) delete v[b.slice(k.length + 1)];
       return R.mudancasBloqueadas(s, { ...clonar(s), [k]: v }).length !== 0;
     });
-    certo(falham.length === 0 && R.SECCOES_DEFINICOES.length === 5, `   e o mesmo com cada uma das ${R.SECCOES_DEFINICOES.length} secções da Loja online (${R.SECCOES_DEFINICOES.join(', ')})`, falham.join(', '));
+    certo(falham.length === 0 && R.SECCOES_DEFINICOES.length === 6, `   e o mesmo com cada uma das ${R.SECCOES_DEFINICOES.length} secções da Loja online (${R.SECCOES_DEFINICOES.join(', ')})`, falham.join(', '));
     certo(Object.keys(HOJE.settings).every((k) => R.SECCOES_DEFINICOES.includes(k) || R.BLOQUEADOS.includes(k)),
       '   cada chave de topo do settings.json de hoje é uma secção da Loja online ou está bloqueada (uma chave nova no ficheiro tem de ser classificada aqui)', Object.keys(HOJE.settings).join(', '));
     certo(R.SECCOES_DEFINICOES.every((k) => !R.BLOQUEADOS.includes(k)), '   nenhuma secção da Loja online está bloqueada inteira (só o free_pickup, dentro dos portes)');
