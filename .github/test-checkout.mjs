@@ -178,8 +178,8 @@ function novoWorker(origem, site = SITE) {
 
 /* ---------------------------------------------------------------- o browser */
 let browser;
-async function novaPagina(base, w, { largura = 1280, altura = 900 } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-PT' });
+async function novaPagina(base, w, { largura = 1280, altura = 900, fuso } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-PT', ...(fuso ? { timezoneId: fuso } : {}) });
   const fora = [];
   await ctx.route('**/*', (route) => {
     const u = route.request().url();
@@ -197,6 +197,15 @@ async function novaPagina(base, w, { largura = 1280, altura = 900 } = {}) {
   page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()); });
   return { ctx, page, fora, erros };
 }
+
+/* A morada que não existe responde 404 com a 404.html (como deve), e o Chromium escreve-o na consola como erro: esse
+   não conta. Os outros pedidos ≥ 400 (uma folha, um script, uma letra que falte) contam, pela resposta. */
+function vigiarRespostas(page) {
+  const mas = [];
+  page.on('response', (r) => { if (r.status() >= 400 && !(r.request().isNavigationRequest() && /\/nao-existe\//.test(r.url()))) mas.push(`${r.status()} ${r.url()}`); });
+  return mas;
+}
+const semO404DaPagina = (erros) => erros.filter((e) => !/^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/.test(e));
 
 /* O carrinho, como o cart.js o grava. */
 const noCarrinho = (doc, ...linhas) => linhas.map(([sku, qty = 1]) => {
@@ -405,6 +414,166 @@ try {
     await ctx.close();
   }
 
+  /* ============================================================ 6b */
+  /* FR2 (a aparência C, dez 2026): com a loja aberta, o carrinho do cabeçalho também nas páginas novas da raiz. */
+  for (const pagina of ['index.html', 'servicos.html', 'contactos.html']) {
+    secao(`a loja aberta: o carrinho do cabeçalho em ${pagina}`);
+    const w = novoWorker(BASE);
+    const carrinho = noCarrinho(publicado, [JANTE, 1], [SEMI_CONTI, 1]);
+    for (const [largura, altura] of [[1280, 900], [375, 812]]) {
+      const { ctx, page, fora, erros } = await novaPagina(BASE, w, { largura, altura });
+      await page.goto(`${BASE}/${pagina}`);
+      await page.evaluate((c) => localStorage.setItem('ap-cart-v2', JSON.stringify(c)), carrinho);
+      await page.goto(`${BASE}/${pagina}`);
+      await page.waitForFunction(() => { const c = document.querySelector('[data-cart-count]'); return c && !c.hidden; }, null, { timeout: 5000 }).catch(() => {});
+      const conta = await page.evaluate(() => document.querySelector('[data-cart-count]')?.textContent.trim() ?? null);
+      certo(conta === '2', `${pagina} a ${largura}: o contador do cabeçalho diz 2 (uma jante e um pneu seminovo)`, conta);
+      await page.click('[data-cart-open]');
+      await page.waitForSelector('#cart.is-open', { timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(350);
+      const g = await page.evaluate(() => {
+        const p = document.querySelector('#cart .cart__panel'); const r = p ? p.getBoundingClientRect() : null;
+        return {
+          aberta: !!document.querySelector('#cart.is-open'), itens: document.querySelectorAll('#cart-body .citem').length,
+          finalizar: document.querySelector('#cart-foot .cart__checkout')?.getAttribute('href') ?? null,
+          dentro: !!r && r.left >= -1 && r.right <= document.documentElement.clientWidth + 1 && r.width > 0,
+        };
+      });
+      certo(g.aberta && g.itens === 2 && g.finalizar === 'checkout.html' && g.dentro, `${pagina} a ${largura}: [data-cart-open] abre a gaveta, dentro do ecrã, com os 2 artigos e «Finalizar encomenda» → checkout.html`, g);
+      await page.click('#cart-foot [data-clear]');
+      const ver = await page.evaluate(() => { const a = document.querySelector('#cart-body .cart__empty a'); return a ? [a.textContent.trim(), a.getAttribute('href')] : null; });
+      certo(JSON.stringify(ver) === '["Ver pneus","loja.html#loja"]', `${pagina} a ${largura}: com o carrinho vazio, «Ver pneus» leva à loja (loja.html#loja)`, ver);
+      certo(fora.length === 0 && erros.length === 0, `${pagina} a ${largura}: nenhum pedido para fora e nenhum erro na consola`, [...fora, ...erros]);
+      await ctx.close();
+    }
+  }
+
+  /* ============================================================ 6b′ */
+  secao('o início da C: as moradas antigas (FR3), o «Aberto agora» e, com a loja aberta, «Ver a loja» (FR2)');
+  {
+    const w = novoWorker(BASE);
+    const { ctx, page, fora, erros } = await novaPagina(BASE, w);
+    for (const [hash, fim] of [['#servicos', '/servicos.html'], ['#contactos', '/contactos.html'], ['#loja', '/loja.html']]) {
+      await page.goto(`${BASE}/${hash}`);
+      await page.waitForURL((u) => u.pathname === fim, { timeout: 5000 }).catch(() => {});
+      certo(new URL(page.url()).pathname === fim, `/${hash} (a morada antiga) leva a ${fim}`, page.url());
+    }
+    await page.goto(`${BASE}/#sobre`);
+    await page.waitForTimeout(400);
+    const sobre = await page.evaluate(() => { const s = document.getElementById('sobre'); const r = s ? s.getBoundingClientRect() : null; return { onde: location.pathname + location.hash, cimo: r ? Math.round(r.top) : null, alto: innerHeight }; });
+    certo(sobre.onde === '/#sobre' && sobre.cimo !== null && sobre.cimo >= 0 && sobre.cimo < sobre.alto, '/#sobre fica no início, com «Visite-nos» à vista', sobre);
+    await page.goto(`${BASE}/`);
+    await page.waitForTimeout(300);
+    const inicio = await page.evaluate(() => {
+      const ver = document.querySelector('section.pneus .seccao__cabeca a[href="loja.html"]'); const r = ver ? ver.getBoundingClientRect() : null;
+      return {
+        produtos: document.querySelectorAll('#catalog-grid, .pcard, [data-add]').length, carrinho: document.querySelectorAll('header.topo [data-cart-open]').length,
+        ver: ver ? [ver.textContent.trim(), r.width > 0 && r.height >= 44] : null,
+      };
+    });
+    certo(inicio.produtos === 0 && inicio.carrinho === 1 && JSON.stringify(inicio.ver) === '["Ver a loja",true]',
+      'com a loja aberta, o início não tem produtos (sem fila): «Ver a loja» ao lado do título dos Pneus e o carrinho no cabeçalho', inicio);
+    certo(fora.length === 0 && erros.length === 0, '   nenhum pedido para fora e nenhum erro na consola', [...fora, ...erros]);
+    await ctx.close();
+    const p = await novaPagina(BASE, w, { fuso: 'America/New_York' });
+    await p.page.clock.setFixedTime(new Date('2026-12-07T10:00:00Z'));
+    await p.page.goto(`${BASE}/`);
+    const e = await p.page.evaluate(() => { const x = document.querySelector('#sobre .horario[data-horario] [data-aberto]'); return x ? [x.textContent.trim(), x.getAttribute('data-aberto')] : null; });
+    certo(JSON.stringify(e) === JSON.stringify(['Aberto agora · fecha às 19:00', 'sim']), 'o «Aberto agora» também no início (Visite-nos), pela hora de Lisboa num browser em Nova Iorque', e);
+    certo(p.erros.length === 0 && p.fora.length === 0, '   nenhum erro nem pedido para fora', [...p.erros, ...p.fora]);
+    await p.ctx.close();
+  }
+
+  /* ============================================================ 6c */
+  secao('os Contactos: o pedido de orçamento, o mapa que não pede nada e o «Aberto agora» pela hora de Lisboa');
+  {
+    const w = novoWorker(BASE);
+    const { ctx, page, fora, erros } = await novaPagina(BASE, w);
+    // O window.open apanhado: o que o pedido de orçamento abriria (o WhatsApp), sem abrir nada.
+    await page.addInitScript(() => { window.__abertos = []; window.open = (u, alvo, extra) => { window.__abertos.push([String(u), alvo, extra]); return null; }; });
+    await page.goto(`${BASE}/contactos.html`);
+    await page.click('#quote-form button[type="submit"]');
+    const vazio = await page.evaluate(() => ({ invalido: document.getElementById('q-nome')?.getAttribute('aria-invalid'), foco: document.activeElement?.id, abertos: window.__abertos.length }));
+    certo(vazio.invalido === 'true' && vazio.foco === 'q-nome' && vazio.abertos === 0, 'o pedido de orçamento sem nome: o campo fica marcado (aria-invalid) e com o foco, e nada se abre', vazio);
+    await page.fill('#q-nome', 'Ana');
+    await page.selectOption('#q-servico', 'Travões');
+    await page.fill('#q-medida', '205/55 R16');
+    await page.fill('#q-mensagem', 'Duas rodas.');
+    await page.click('#quote-form button[type="submit"]');
+    const abertos = await page.evaluate(() => window.__abertos);
+    const esperado = 'https://wa.me/351935218857?text=' + encodeURIComponent('Olá! Sou Ana. Preciso de: Travões. Medida do pneu: 205/55 R16. Duas rodas. Podem dar-me um orçamento?');
+    certo(abertos.length === 1 && abertos[0][0] === esperado && abertos[0][1] === '_blank' && /noopener/.test(abertos[0][2] || ''),
+      '   com o nome: abre o WhatsApp (num separador novo) com a mensagem escrita — nome, serviço, medida e mensagem', abertos);
+    certo((await page.getAttribute('#q-nome', 'aria-invalid')) === null, '   e a marca de erro do nome sai');
+    const mapa = await page.evaluate(() => {
+      const s = document.querySelector('.mapa-c__desenho'); const r = s ? s.getBoundingClientRect() : null;
+      const l = document.querySelector('.mapa-c__ligacao'); const cc = document.querySelector('.onde__texto a.botao');
+      const credito = document.querySelector('.mapa-c__credito a');
+      if (credito) credito.scrollIntoView({ block: 'center' });
+      const c = credito ? credito.getBoundingClientRect() : null;
+      const noCredito = c ? document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)?.closest('a')?.getAttribute('href') : null;
+      const m = l ? l.getBoundingClientRect() : null;
+      const noMapa = m ? document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2)?.closest('a')?.className : null;
+      return {
+        visivel: !!r && r.width > 200 && r.height > 150, iframes: document.querySelectorAll('iframe').length,
+        ligacao: l && [l.getAttribute('href'), l.target, l.rel], credito: credito?.getAttribute('href'), noCredito, noMapa,
+        chegar: cc && [cc.getAttribute('href'), cc.target, cc.rel],
+      };
+    });
+    certo(mapa.visivel && mapa.iframes === 0 && fora.length === 0, 'o mapa vê-se logo, sem iframe e sem nenhum pedido para fora (nada à Google nem ao OpenStreetMap)', { ...mapa, fora });
+    certo(JSON.stringify(mapa.ligacao) === JSON.stringify(['https://maps.app.goo.gl/7zmkjQksjeACTZBy6', '_blank', 'noopener']) && mapa.noMapa === 'mapa-c__ligacao',
+      '   tocar no mapa abre a loja no Google Maps (o mapa do painel), num separador novo', mapa);
+    certo(mapa.credito === 'https://www.openstreetmap.org/copyright' && mapa.noCredito === mapa.credito, '   e o crédito «© OpenStreetMap» fica por cima do mapa e liga à licença', mapa);
+    certo(JSON.stringify(mapa.chegar) === JSON.stringify(['https://www.google.com/maps/dir/?api=1&destination=40.8992781,-8.6205027', '_blank', 'noopener']),
+      '«Como chegar» dá o caminho no Google Maps até às coordenadas da loja, num separador novo', mapa.chegar);
+    certo(erros.length === 0, '   nenhum erro na consola', erros);
+    await ctx.close();
+    /* O «Aberto agora» num browser noutro fuso (Nova Iorque): a hora que conta é a de Lisboa. */
+    for (const [quando, texto, sim] of [['2026-12-07T10:00:00Z', 'Aberto agora · fecha às 19:00', 'sim'], ['2026-12-06T12:00:00Z', 'Fechado · abre segunda às 9:00', 'nao']]) {
+      const p = await novaPagina(BASE, w, { fuso: 'America/New_York' });
+      await p.page.clock.setFixedTime(new Date(quando));
+      await p.page.goto(`${BASE}/contactos.html`);
+      const e = await p.page.evaluate(() => { const x = document.querySelector('.horario[data-horario] [data-aberto]'); return x ? [x.textContent.trim(), x.getAttribute('data-aberto'), Intl.DateTimeFormat().resolvedOptions().timeZone] : null; });
+      certo(e && e[0] === texto && e[1] === sim && e[2] === 'America/New_York', `«Aberto agora» num browser em Nova Iorque, a ${quando}: «${texto}» (data-aberto="${sim}")`, e);
+      certo(p.erros.length === 0 && p.fora.length === 0, '   nenhum erro nem pedido para fora', [...p.erros, ...p.fora]);
+      await p.ctx.close();
+    }
+  }
+
+  /* ============================================================ 6d */
+  /* FR2: com a loja aberta, o carrinho do cabeçalho só onde o cart.js carrega — o checkout (que tem o seu resumo), o
+     obrigado, a 404 e as legais levam o cabeçalho da C sem ele; o checkout continua a mostrar o formulário. */
+  secao('a loja aberta: o checkout, o obrigado, a 404 e as legais sem carrinho no cabeçalho');
+  {
+    const w = novoWorker(BASE);
+    const carrinho = noCarrinho(publicado, [JANTE, 1]);
+    for (const [largura, altura] of [[1280, 900], [375, 812]]) {
+      const { ctx, page, fora, erros } = await novaPagina(BASE, w, { largura, altura });
+      const mas = vigiarRespostas(page);
+      await ctx.addInitScript((c) => { try { localStorage.setItem('ap-cart-v2', JSON.stringify(c)); } catch (e) { /* sem armazenamento */ } }, carrinho);
+      for (const pagina of ['checkout.html', 'obrigado.html', 'nao-existe/de-todo', 'legal/termos.html', 'legal/privacidade.html', 'legal/cookies.html', 'legal/livre-resolucao.html']) {
+        await page.goto(`${BASE}/${pagina}`);
+        if (pagina === 'checkout.html') await page.waitForSelector('#co-form:not([hidden])', { timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(250);
+        const v = await page.evaluate(() => ({
+          cabecalho: document.querySelectorAll('header.topo').length,
+          carrinho: document.querySelectorAll('[data-cart-open], [data-cart-count], #cart').length,
+          etiqueta: document.querySelectorAll('header.topo .etiqueta').length,
+          formulario: !!document.querySelector('#co-form:not([hidden])'),
+          guardado: localStorage.getItem('ap-cart-v2'),
+        }));
+        // O checkout realinha o carrinho com o catálogo (checkout.js, resync): fica o mesmo artigo, com a mesma quantidade.
+        const intacto = pagina === 'checkout.html'
+          ? JSON.stringify((JSON.parse(v.guardado || '[]')).map((x) => [x.sku, x.qty])) === JSON.stringify([[JANTE, 1]])
+          : v.guardado === JSON.stringify(carrinho);
+        certo(v.cabecalho === 1 && v.carrinho === 0 && v.etiqueta === 0 && v.formulario === (pagina === 'checkout.html') && intacto,
+          `${pagina} a ${largura}: o cabeçalho da C sem carrinho (a «Loja» sem «Brevemente»)${pagina === 'checkout.html' ? ', e o formulário à vista' : ''}; o carrinho guardado intacto`, v);
+      }
+      certo(fora.length === 0 && semO404DaPagina(erros).length === 0 && mas.length === 0, `a ${largura}: nenhum pedido para fora, nenhum erro na consola e nenhum pedido ≥ 400 (fora a própria 404)`, [...fora, ...erros, ...mas]);
+      await ctx.close();
+    }
+  }
+
   /* ============================================================ 7 */
   secao('a loja em «Brevemente» (shop.mode): um carrinho guardado no browser não aparece nem chega ao checkout');
   {
@@ -419,26 +588,29 @@ try {
     const carrinho = noCarrinho(publicado, [JANTE, 2], [SEMI_CONTI, 1]);
     for (const [largura, altura] of [[1280, 900], [375, 812]]) {
       const { ctx, page, fora, erros } = await novaPagina(BASE_B, w, { largura, altura });
+      const mas = vigiarRespostas(page);
       await ctx.addInitScript((c) => { try { localStorage.setItem('ap-cart-v2', JSON.stringify(c)); } catch (e) { /* sem armazenamento */ } }, carrinho);
-      for (const pagina of ['index.html', 'loja.html', 'checkout.html']) {
+      // Todas as páginas: também o obrigado (sem ?session_id não pergunta nada ao Worker), a 404 e as legais.
+      for (const pagina of ['index.html', 'servicos.html', 'contactos.html', 'loja.html', 'checkout.html', 'obrigado.html', 'nao-existe/de-todo', 'legal/termos.html', 'legal/privacidade.html', 'legal/cookies.html', 'legal/livre-resolucao.html']) {
         await page.goto(`${BASE_B}/${pagina}`);
         await page.waitForLoadState('load');
         await page.waitForTimeout(300);
         const v = await page.evaluate(() => ({
           loja: document.querySelectorAll('[data-cart-open], [data-cart-count], #cart, #catalog-grid, #co-form, #co-submit, [data-add]').length,
           titulo: [...document.querySelectorAll('main h1')].map((h) => h.textContent.trim()),
-          botoes: [...document.querySelectorAll('main .breve__accoes a')].map((a) => [a.textContent.trim(), a.getAttribute('href')]),
+          botoes: [...document.querySelectorAll('main .acoes a')].map((a) => [a.textContent.trim(), a.getAttribute('href')]),
+          etiqueta: document.querySelector('header.topo .topo__nav a[href$="loja.html"] .etiqueta')?.textContent.trim() ?? null,
           carrinho: localStorage.getItem('ap-cart-v2'),
         }));
-        certo(v.loja === 0, `${pagina} a ${largura}: nenhum carrinho, contador, produto nem formulário`, v);
-        if (pagina !== 'index.html') {
+        certo(v.loja === 0 && v.etiqueta === 'Brevemente', `${pagina} a ${largura}: nenhum carrinho, contador, produto nem formulário; a «Loja» do cabeçalho com «Brevemente»`, v);
+        if (pagina === 'loja.html' || pagina === 'checkout.html') {
           certo(JSON.stringify(v.titulo) === '["Brevemente"]' && v.botoes.length === 2 && v.botoes[0][0] === 'WhatsApp' && /^https:\/\/wa\.me\/351935218857\?text=/.test(v.botoes[0][1])
             && v.botoes[1][0] === 'Ligar 935 218 857' && v.botoes[1][1] === 'tel:+351935218857', `${pagina} a ${largura}: «Brevemente», com o WhatsApp e «Ligar 935 218 857»`, v);
         }
         certo(v.carrinho === JSON.stringify(carrinho), `${pagina} a ${largura}: o carrinho guardado fica como estava (nada o lê, mostra ou manda)`);
       }
       certo(!w.respostas.length, `a ${largura}: nenhum pedido ao Worker dos pagamentos`, w.respostas);
-      certo(fora.length === 0 && erros.length === 0, `a ${largura}: nenhum pedido para fora e nenhum erro na consola`, [...fora, ...erros]);
+      certo(fora.length === 0 && semO404DaPagina(erros).length === 0 && mas.length === 0, `a ${largura}: nenhum pedido para fora, nenhum erro na consola e nenhum pedido ≥ 400 (fora a própria 404)`, [...fora, ...erros, ...mas]);
       await ctx.close();
     }
     /* E um pedido forjado ao Worker (o carrinho guardado, mandado à mão): o

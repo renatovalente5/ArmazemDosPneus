@@ -56,12 +56,14 @@ export const MAX_ANOTACOES = 9;
    errada ou um marcador dentro de outro que é trocado por inteiro param a
    publicação AQUI, com a mensagem certa, e não mais à frente no injector. */
 export const MARCADORES = [
-  'telefone', 'telefone-2', 'telefones', 'whatsapp', 'email', 'nota-chamada',
+  'telefone', 'telefone-2', 'email', 'nota-chamada',
   'morada-rua', 'morada-localidade', 'morada-cp-localidade', 'morada-linha',
   'nif', 'denominacao', 'nome', 'registo',
-  'horario', 'servicos', 'servicos-frase', 'marcas', 'marcas-chip',
-  'topo-sobretitulo', 'topo-titulo', 'topo-frase', 'topo-destaques',
-  'sobre-titulo', 'sobre-texto', 'sobre-pontos', 'contactos-frase', 'rodape-frase',
+  'servicos-frase', 'sobre-titulo', 'contactos-frase', 'rodape-frase',
+  // A aparência C (dez 2026): a capa, os pneus, as marcas, os serviços, Visite-nos e os Contactos.
+  'capa-sobretitulo', 'capa-titulo', 'capa-frase', 'pneus-novos', 'pneus-seminovos', 'marcas-faixa',
+  'servicos-grelha', 'servicos-lista', 'visita-frase', 'visita-factos', 'horario-linhas', 'telefones-linhas',
+  'orcamento-opcoes',
   // O dono muda os portes, os prazos e o custo de devolução: os Termos acompanham-nos.
   'portes', 'devolucao', 'custo-devolucao', 'prazo-entrega', 'prazo-maximo',
   'ral', 'facebook',
@@ -74,10 +76,13 @@ export const MARCADORES = [
    e a condição de cada um. Os outros não levam condição. */
 export const VARIANTES = { portes: 'a-combinar', devolucao: 'loja-paga', facebook: 'existe', loja: 'aberta' };
 export const ATRIBUTOS = [
-  'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto',
-  'facebook', 'mapa-embed', 'mapa-link', 'ral-url', 'livro-reclamacoes',
+  'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'mailto',
+  'facebook', 'ral-url', 'livro-reclamacoes',
+  // A aparência C: «Como chegar» (o mapa do painel) e o horário para o «Aberto agora»; e o
+  // «Como chegar» dos Contactos, ao lado do mapa do OpenStreetMap: o caminho até à loja.
+  'como-chegar', 'horario', 'direcoes',
 ];
-/* As metas que o JS lê (catalog.js, main.js, checkout.js, obrigado.js). Exigem-se
+/* As metas que o JS lê (catalog.js, checkout.js, obrigado.js, site.js). Exigem-se
    em TODAS as páginas quando o site.json é obrigatório (OBRIGATORIOS, desde o
    A2). A única excepção era a página do Pages CMS (admin/), que saiu na fase G:
    o /admin reencaminha para o painel (.github/preparar-cloudflare.sh). */

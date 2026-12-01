@@ -9,9 +9,13 @@ Allow: /
 # acaba na pesquisa sem descrição — o pior dos dois mundos.
 #
 # Por isso NÃO há Disallow para nada que tenha noindex na própria página:
-#   /checkout.html             — noindex
-#   /obrigado.html             — noindex
-#   /legal/privacidade.html    — noindex (fora da pesquisa por decisão do dono)
+#   /checkout.html               — noindex
+#   /obrigado.html               — noindex
+#   /404.html                    — noindex (a página de qualquer morada que não existe)
+#   /legal/termos.html           — noindex (as páginas legais ficam fora da pesquisa,
+#   /legal/privacidade.html      — noindex  como em todos os sites; continuam ligadas
+#   /legal/cookies.html          — noindex  no rodapé de todas as páginas)
+#   /legal/livre-resolucao.html  — noindex
 #
 # O /admin também não tem Disallow: deixou de ser uma página (era a porta de
 # entrada do Pages CMS, que saiu em outubro de 2026) e reencaminha com um 301

@@ -1,8 +1,112 @@
 {
-  "hero": {
-    "image": "/assets/uploads/45facea3273da3462a32a8242e4ce719c34c0357ffb7734ee2add074fbdd4349.png"
-  },
   "sobre": {
-    "image": "/assets/uploads/image-1.jpg"
+    "image": "/assets/uploads/fotos/corredor-de-pneus.jpg",
+    "alt": "Um corredor de pneus novos empilhados ao longo da parede, com jantes expostas por cima"
+  },
+  "capa": {
+    "fotos": [
+      {
+        "image": "/assets/uploads/fotos/fachada.jpg",
+        "alt": "A fachada do Armazém dos Pneus, em Arada, com a placa amarela e o portão aberto"
+      },
+      {
+        "image": "/assets/uploads/fotos/carro-branco-no-elevador.jpg",
+        "alt": "Um carro branco no elevador do alinhamento, com pilhas de pneus atrás"
+      },
+      {
+        "image": "/assets/uploads/fotos/jantes-com-pneus-novos.jpg",
+        "alt": "Quatro jantes de liga leve com pneus novos, no chão da oficina"
+      },
+      {
+        "image": "/assets/uploads/fotos/equilibrar-roda.jpg",
+        "alt": "Um mecânico a equilibrar uma roda na máquina"
+      },
+      {
+        "image": "/assets/uploads/fotos/pneus-novos-empilhados.jpg",
+        "alt": "Pneus novos empilhados no armazém, com as etiquetas à vista"
+      },
+      {
+        "image": "/assets/uploads/fotos/porsche-na-oficina.jpg",
+        "alt": "Um mecânico ajoelhado junto a um Porsche cinzento, com jantes na parede e pneus empilhados atrás"
+      },
+      {
+        "image": "/assets/uploads/fotos/maquina-de-montar.jpg",
+        "alt": "A máquina de montar pneus, com uma pilha de pneus novos ao lado"
+      },
+      {
+        "image": "/assets/uploads/fotos/pilhas-de-pneus-novos.jpg",
+        "alt": "Pilhas de pneus novos, com as etiquetas, e jantes expostas na parede"
+      }
+    ]
+  },
+  "pneus": {
+    "novos": {
+      "image": "/assets/uploads/fotos/pneus-com-etiqueta.jpg",
+      "alt": "Dois pneus novos de perto, com a etiqueta europeia"
+    },
+    "seminovos": {
+      "image": "/assets/uploads/fotos/pilhas-de-seminovos.jpg",
+      "alt": "Pilhas altas de pneus seminovos no armazém"
+    }
+  },
+  "servicos": {
+    "fotos": [
+      {
+        "image": "/assets/uploads/fotos/carro-azul-no-elevador.jpg",
+        "alt": "Um carro azul no elevador do alinhamento, dentro do armazém"
+      },
+      {
+        "image": "/assets/uploads/fotos/mecanico-no-motor.jpg",
+        "alt": "Um mecânico a trabalhar no motor de um carro, de capô aberto"
+      },
+      {
+        "image": "/assets/uploads/fotos/disco-de-travao.jpg",
+        "alt": "Um carro no elevador, sem a roda de trás, com o disco do travão à vista"
+      },
+      {
+        "image": "/assets/uploads/fotos/pecas-de-revisao.jpg",
+        "alt": "Um kit de distribuição, filtros e óleo, prontos para uma revisão"
+      },
+      {
+        "image": "/assets/uploads/fotos/equilibrar-roda.jpg",
+        "alt": "Um mecânico a equilibrar uma roda na máquina"
+      },
+      {
+        "image": "/assets/uploads/fotos/roda-de-camiao.jpg",
+        "alt": "Um mecânico a apertar a roda de um camião, no exterior"
+      },
+      {
+        "image": "/assets/uploads/fotos/armazem-por-dentro.jpg",
+        "alt": "O armazém por dentro: pilhas de pneus novos à frente e um carro no elevador, ao fundo"
+      }
+    ]
+  },
+  "loja": {
+    "fotos": [
+      {
+        "image": "/assets/uploads/fotos/pneu-com-etiqueta.jpg",
+        "alt": "Um pneu novo de perto, com a etiqueta europeia"
+      },
+      {
+        "image": "/assets/uploads/fotos/jante-nova-na-caixa.jpg",
+        "alt": "Uma jante nova de liga leve, ainda na caixa"
+      },
+      {
+        "image": "/assets/uploads/fotos/prateleiras-dos-oleos.jpg",
+        "alt": "Prateleiras com garrafões de óleo de motor"
+      },
+      {
+        "image": "/assets/uploads/fotos/pneus-novos-empilhados.jpg",
+        "alt": "Pneus novos empilhados no armazém, com as etiquetas à vista"
+      },
+      {
+        "image": "/assets/uploads/fotos/oleos-e-liquidos.jpg",
+        "alt": "Uma prateleira de óleos de motor e líquidos de refrigeração"
+      },
+      {
+        "image": "/assets/uploads/fotos/pneus-de-camiao.jpg",
+        "alt": "Pneus de camião novos, encostados à parede do armazém"
+      }
+    ]
   }
 }

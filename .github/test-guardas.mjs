@@ -22,6 +22,9 @@
  *     exit 1, e sai de venda na cópia publicada sem mexer no ficheiro;
  *   · o estado da loja no site (30 nov 2026): «aberta» ou «brevemente»; em
  *     falta ou com outro valor pára, e «shop» é uma secção da Loja online;
+ *   · a aparência C (dez 2026): os lugares das fotografias (FOTOS_DO_SITE e
+ *     fotografiasDoConteudo: as filas e as soltas) e as linhas dos pneus, todos
+ *     opcionais menos o «sobre»;
  *   · 30 problemas → 9 anotações + «e mais 21», e os 30 no resumo;
  *   · o Worker dos pagamentos (worker/src/termos.js) aceita tudo o que estas
  *     regras aceitam nos campos que repete aos clientes — caso a caso e ao
@@ -47,6 +50,8 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync, execFileSync } from 'node:child_process';
 import vm from 'node:vm';
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import * as R from './regras.mjs';
 import * as G from './guardas.mjs';
 import * as T from '../worker/src/termos.js';
@@ -72,7 +77,10 @@ const correr = (cmd, args, opcoes = {}) => {
 
 const TEXTO = Object.fromEntries(Object.entries(R.FICHEIROS).map(([qual, rel]) => [qual, ler(rel)]));
 const HOJE = Object.fromEntries(Object.entries(TEXTO).map(([qual, t]) => [qual, JSON.parse(t)]));
-const UPLOADS = readdirSync(join(RAIZ, 'assets', 'uploads')).filter((f) => statSync(join(RAIZ, 'assets', 'uploads', f)).isFile());
+/* As fotografias do repositório, também as das pastas (assets/uploads/fotos/: as
+   verdadeiras que a aparência C usa de reserva), como caminhos relativos. */
+const listarUploads = (dir, pre = '') => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listarUploads(join(dir, e.name), `${pre}${e.name}/`) : e.isFile() ? [`${pre}${e.name}`] : []));
+const UPLOADS = listarUploads(join(RAIZ, 'assets', 'uploads'));
 const existeHoje = G.imagemExisteEm(RAIZ);
 
 /* Um site.json e um empresa.json completos, pela forma do §5.1 do plano (os
@@ -89,7 +97,7 @@ const SITE_OK = {
   },
   servicos: ['montagem', 'alinhamento', 'furos', 'travoes', 'amortecedores', 'oleo', 'embraiagem', 'distribuicao', 'ac'].map((id) => ({ id, titulo: `Serviço ${id}`, texto: `Texto do serviço ${id}, com **negrito**.`, icone: id })),
   textos: {
-    topo: { sobretitulo: 'Novos · Seminovos · Preços de revenda', titulo1: 'Pneus e oficina', titulo2: 'ao melhor preço', titulo3: 'em Ovar', frase: 'Venda e montagem de pneus.', frase_destaque: 'Os nossos clientes são a nossa prioridade!', destaques: ['Montagem & equilibragem', 'Alinhamento de direção', 'Todas as marcas'] },
+    topo: { sobretitulo: 'Novos · Seminovos · Preços de revenda', titulo1: 'Pneus e oficina', titulo2: 'ao melhor preço', titulo3: 'em Ovar', frase: 'Venda e montagem de pneus.' },
     servicos: { frase: 'Uma oficina completa para o seu carro.' },
     sobre: { titulo: 'O seu armazém de pneus em Ovar', paragrafos: ['No **Armazém dos Pneus** encontra pneus.', 'Somos também uma **oficina completa**, porque *os nossos clientes são a nossa prioridade!*'], pontos: ['Pneus de todas as marcas e medidas', 'Orçamentos sem compromisso'] },
     contactos: { frase: 'Estamos em Arada, Ovar.' },
@@ -111,6 +119,19 @@ const EMPRESA_OK = {
 };
 
 const dadosDeHoje = () => clonar(HOJE);
+/* Os dados de hoje na forma de antes da aparência C (com a fotografia do topo e a frase em destaque e os destaques do
+   topo), para as regras de então, que os pediam: as guardas da guarda correm-nas sobre eles. */
+const comoAntesDaC = (d) => {
+  const x = clonar(d);
+  if (x.content && typeof x.content === 'object' && !Array.isArray(x.content)) x.content.hero ??= { image: '/assets/uploads/fotos/fachada.jpg' };
+  const topo = x.site?.textos?.topo;
+  if (topo && typeof topo === 'object' && !Array.isArray(topo)) {
+    topo.frase_destaque ??= 'Os nossos clientes são a nossa prioridade!';
+    topo.destaques ??= ['Montagem & equilibragem', 'Alinhamento de direção', 'Todas as marcas'];
+  }
+  return x;
+};
+const regrasDeAntesDaC = (RA) => ({ problemas: (d, o) => RA.problemas(comoAntesDaC(d), o) });
 const tem = (lista, classe, chave) => lista.some((p) => p.classe === classe && (chave instanceof RegExp ? chave.test(p.chave) : p.chave === chave));
 const deClasse = (lista, classe) => lista.filter((p) => p.classe === classe);
 const indicePorSku = (sku) => HOJE.products.products.findIndex((p) => p.sku === sku);
@@ -131,7 +152,7 @@ function repoDeEnsaio(dados, { html = {} } = {}) {
     writeFileSync(join(dir, rel), typeof v === 'string' ? v : R.serializar(v, qual === 'settings' ? '\n' : ''));
   }
   mkdirSync(join(dir, 'assets', 'uploads'), { recursive: true });
-  for (const f of UPLOADS) writeFileSync(join(dir, 'assets', 'uploads', f), '');
+  for (const f of UPLOADS) { mkdirSync(dirname(join(dir, 'assets', 'uploads', f)), { recursive: true }); writeFileSync(join(dir, 'assets', 'uploads', f), ''); }
   for (const [rel, texto] of Object.entries(html)) { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), texto); }
   return dir;
 }
@@ -314,6 +335,7 @@ try {
   /* ================================================================== */
   secao('cada regra, com a classe certa');
   const prod = (i, mudar) => (d) => { mudar(d.products.products[i], d); };
+  const F = { image: '/assets/uploads/about.jpg' };   // uma fotografia que existe hoje
   const CASOS = [
     // [descrição, mudar(dados), classe, chave (texto ou RegExp), efeito?]
     ['produto sem referência', prod(JANTE, (p) => { delete p.sku; }), 'neutraliza', /^produto:#\d+:sku$/, 'retirar'],
@@ -380,9 +402,16 @@ try {
     ['custo de devolução acima de 1000 € (o Worker dos pagamentos recusa-o)', (d) => { d.settings.returns.return_cost_eur = 1000.01; }, 'bloqueia', 'settings:returns.return_cost_eur'],
     ['preço da montagem negativo', (d) => { d.settings.mounting.price_eur = -1; }, 'avisa', 'settings:mounting.price_eur'],
     ['texto dos pagamentos comprido', (d) => { d.settings.payment.note = 'x'.repeat(301); }, 'avisa', 'settings:payment.note'],
-    ['fotografia do topo em falta', (d) => { delete d.content.hero.image; }, 'bloqueia', 'content:hero.image'],
     ['fotografia do Sobre apagada', (d) => { d.content.sobre.image = '/assets/uploads/nao-existe.jpg'; }, 'bloqueia', 'content:sobre.image'],
-    ['fotografia do topo fora da pasta', (d) => { d.content.hero.image = '/index.html'; }, 'bloqueia', 'content:hero.image'],
+    /* Os lugares das fotografias da aparência C (dez 2026): filas e soltas, todos opcionais. */
+    ['capa com uma fotografia que não existe', (d) => { d.content.capa = { fotos: [F, F, { image: '/assets/uploads/fotos/nao-existe.jpg' }] }; }, 'bloqueia', 'content:capa.fotos.3.image'],
+    ['capa sem fotografias', (d) => { d.content.capa = { fotos: [] }; }, 'bloqueia', 'content:capa.fotos:vazia'],
+    ['capa com 2', (d) => { d.content.capa = { fotos: [F, F] }; }, 'avisa', 'content:capa.fotos:poucas'],
+    ['serviços com 13', (d) => { d.content.servicos = { fotos: Array(13).fill(F) }; }, 'avisa', 'content:servicos.fotos:muitas'],
+    ['loja: a lista não é lista', (d) => { d.content.loja = { fotos: 'x' }; }, 'bloqueia', 'content:loja.fotos'],
+    ['pneus novos fora da pasta', (d) => { d.content.pneus = { novos: { image: '/index.html' } }; }, 'bloqueia', 'content:pneus.novos.image'],
+    ['descrição com 161', (d) => { d.content.capa = { fotos: [F, F, { ...F, alt: 'x'.repeat(161) }] }; }, 'avisa', 'content:capa.fotos.3.alt'],
+    ['linha dos pneus com <b>', (d) => { d.site.textos.pneus = { novos: 'a <b>' }; }, 'bloqueia', 'site:textos.pneus.novos'],
   ];
   const SEM_PROBLEMA = [
     ['pneu novo à venda com a etiqueta completa', prod(MICHELIN, (p) => { Object.assign(p, { available: true, label_noise_class: 'B', eprel_id: '123456' }); })],
@@ -396,6 +425,17 @@ try {
     ['a loja aberta', (d) => { d.settings.shop = { mode: 'aberta' }; }],
     ['a loja em Brevemente', (d) => { d.settings.shop = { mode: 'brevemente' }; }],
     ['preço 76,90 (76.9*100 não é inteiro em vírgula flutuante)', prod(JANTE, (p) => { p.price_eur = 76.9; })],
+    ['sem filas nem pneus (os dados de antes)', (d) => { for (const k of ['capa', 'pneus', 'servicos', 'loja']) delete d.content[k]; delete d.site.textos.pneus; }],
+    ['capa com 3 e loja com 12 que existem', (d) => { d.content.capa = { fotos: [F, { ...F, alt: 'A fachada' }, F] }; d.content.loja = { fotos: Array.from({ length: 12 }, () => ({ ...F, alt: 'Pneus & «jantes» "novas"' })) }; }],
+    ['linhas dos pneus vazias ou ausentes', (d) => { d.site.textos.pneus = { novos: '  ', seminovos: null }; }],
+    /* FR5: um painel antigo ainda aberto grava o «hero» (a fotografia do topo de antes) e a frase em destaque e os
+       destaques do topo, que saíram do site: as regras não os conferem (a publicação segue, e nenhuma página os
+       mostra — test-injetar.py). E um content.json só com o «sobre» (o único obrigatório). */
+    ['FR5: um painel antigo grava o «hero», a frase em destaque e os destaques', (d) => {
+      d.content.hero = { image: '/assets/uploads/nao-existe.png' };
+      Object.assign(d.site.textos.topo, { frase_destaque: '**', destaques: [5, ''] });
+    }],
+    ['FR5: o content.json só com o «sobre»', (d) => { d.content = { sobre: d.content.sobre }; }],
   ];
   for (const [desc, mudar, classe, chave, efeito] of CASOS) {
     const d = dadosDeHoje(); mudar(d);
@@ -410,8 +450,25 @@ try {
     const novos = R.problemas(d, { imagemExiste: existeHoje }).filter((p) => p.classe !== 'avisa' || !hoje.some((h) => h.chave === p.chave)).filter((p) => !(p.lembrete && /a-espera/.test(p.chave)));
     certo(novos.length === 0, `${desc} → sem problema (a regra também sabe dizer «sim»)`, novos.map((p) => `${p.classe} ${p.chave}`).join(', '));
   }
+  /* FR5, na publicação: com os dados de um painel antigo (a frase em destaque e os destaques do topo, que o injector
+     já não lê), o injector verdadeiro (--casos, sobre as páginas do repositório) publica. */
+  {
+    const d = dadosDeHoje();
+    Object.assign(d.site.textos.topo, { frase_destaque: '**', destaques: [5, ''] });
+    const f = join(TMP, 'fr5-casos.json');
+    writeFileSync(f, JSON.stringify({ paginas: G.paginasHtml(RAIZ), casos: [{ site: d.site, empresa: d.empresa, settings: d.settings }] }));
+    const r = spawnSync(PY, [join(RAIZ, '.github', 'injetar-conteudo.py'), '--casos', RAIZ, f], { encoding: 'utf8' });
+    certo(r.status === 0 && r.stdout.trim() === '[null]', 'FR5: com a frase em destaque e os destaques de um painel antigo, o injector publica todas as páginas', (r.stdout + r.stderr).slice(-300));
+  }
   // O caso da maiúscula tem de ter lá um ficheiro com maiúsculas para provar alguma coisa.
   certo(R.problemas({ ...TEXTO, products: { products: [{ ...HOJE.products.products[JANTE], image: '/assets/uploads/IMG_1234.JPG' }] } }, { imagemExiste: () => true }).every((p) => p.efeito !== 'sem_imagem'), 'IMG_1234.JPG aceita-se pela forma');
+  /* O «Destaque» de um produto já não é da página inicial (a aparência C não tem produtos no início): na loja, o
+     cartão leva a etiqueta «Destaque». A mensagem diz o nome que o painel mostra. */
+  {
+    const d = dadosDeHoje(); delete d.products.products[JANTE].featured;
+    const m = R.problemas(d, { imagemExiste: existeHoje }).find((p) => p.chave === 'produto:jante-liga-leve-16-5x112-et45:booleano-featured')?.mensagem ?? '';
+    certo(/«Destaque na loja»/.test(m) && !/página inicial/.test(m), 'o «Destaque» de um produto chama-se «Destaque na loja» (o início já não mostra produtos)', m);
+  }
 
   // O CLI: cada produto partido sai com 0; cada «bloqueia» sai com 1.
   let cliProdutos = 0; let cliBloqueia = 0; const cliFalhas = [];
@@ -426,6 +483,48 @@ try {
     rmSync(dir, { recursive: true, force: true });
   }
   certo(cliFalhas.length === 0 && cliProdutos > 20 && cliBloqueia > 20, `a guarda verdadeira: ${cliProdutos} produtos partidos saem com 0, ${cliBloqueia} problemas de estrutura saem com 1`, cliFalhas.join(' | '));
+
+  /* ================================================================== */
+  /* A APARÊNCIA C (dez 2026): as filas de fotografias (capa, Serviços, Loja em
+     «Brevemente») e as soltas (os pneus novos e seminovos, «Visite-nos»). O
+     painel e a publicação lêem-nas daqui (FOTOS_DO_SITE, fotografiasDoConteudo). */
+  secao('os lugares das fotografias');
+  {
+    const L = R.FOTOS_DO_SITE;
+    certo(JSON.stringify(L.map((l) => [l.chave, l.caminho.join('.'), l.lista])) === JSON.stringify([['capa', 'capa.fotos', true], ['pneus-novos', 'pneus.novos', false], ['pneus-seminovos', 'pneus.seminovos', false],
+      ['sobre', 'sobre', false], ['servicos', 'servicos.fotos', true], ['loja', 'loja.fotos', true]]), 'FOTOS_DO_SITE: os seis lugares, de cima para baixo (capa, pneus novos, pneus seminovos, Visite-nos, Serviços, Loja)', JSON.stringify(L));
+    certo(Object.isFrozen(L) && L.every((l) => Object.isFrozen(l) && Object.isFrozen(l.caminho)), '   congelados (o painel não os muda sem querer)');
+    certo(L.filter((l) => l.lista).every((l) => l.min === 3 && l.max === 12) && L.filter((l) => l.obrigatoria).map((l) => l.chave).join() === 'sobre' && L.every((l) => /^as? fotografias? /.test(l.nome)),
+      '   as filas de 3 a 12; só o «sobre» é obrigatório; cada um com o nome que o dono lê');
+    certo(R.TAMANHOS.altFoto === 160, 'TAMANHOS.altFoto: 160 caracteres');
+    const ex = { loja: { fotos: [{ image: 'b.jpg' }] }, capa: { fotos: [{ image: '/a.jpg', alt: 'A' }] }, sobre: { image: '/c.jpg' } };
+    const esperado = [{ chave: 'capa', indice: 0, imagem: '/a.jpg', alt: 'A' }, { chave: 'sobre', indice: null, imagem: '/c.jpg', alt: '' }, { chave: 'loja', indice: 0, imagem: 'b.jpg', alt: '' }];
+    certo(isDeepStrictEqual(R.fotografiasDoConteudo(ex), esperado), 'fotografiasDoConteudo(): pela ordem dos lugares (e não das chaves), com o índice na fila e a descrição vazia quando não há', JSON.stringify(R.fotografiasDoConteudo(ex)));
+    certo(isDeepStrictEqual(R.fotografiasDoConteudo(JSON.stringify(ex)), esperado), '   também a partir do texto do ficheiro');
+    certo(R.fotografiasDoConteudo('não é json').length === 0 && R.fotografiasDoConteudo({ capa: { fotos: 'x' } }).length === 0 && R.fotografiasDoConteudo(null).length === 0 && R.fotografiasDoConteudo([]).length === 0,
+      '   um texto que não é JSON, uma fila que não é lista, nada: []');
+    const buracos = R.fotografiasDoConteudo({ capa: { fotos: [{ image: '/a.jpg' }, 'x', { image: '  ' }, null, { image: '/d.jpg', alt: 5 }] }, hero: { image: '/h.jpg' }, pneus: 'x' });
+    certo(isDeepStrictEqual(buracos, [{ chave: 'capa', indice: 0, imagem: '/a.jpg', alt: '' }, { chave: 'capa', indice: 4, imagem: '/d.jpg', alt: '' }]),
+      '   o que não tem fotografia fica de fora, o índice é o da fila, e o «hero» de antes não conta', JSON.stringify(buracos));
+    // Cada problema de um lugar: no ecrã «Fotografias do site», com o caminho no campo e sem caminhos de JSON na mensagem.
+    const d = dadosDeHoje();
+    d.content.capa = { fotos: [F, F, { image: '/assets/uploads/fotos/nao-existe.jpg', alt: 'x'.repeat(161) }] };
+    d.content.pneus = { novos: { image: '/assets/uploads/nao-existe.jpg' }, seminovos: { image: 'assets/uploads/a b.jpg', alt: 7 } };
+    d.content.servicos = { fotos: [] }; d.content.loja = { fotos: 'x' };
+    const ps = R.problemas(d, { imagemExiste: existeHoje }).filter((p) => p.ficheiro === 'data/content.json');
+    const porChave = Object.fromEntries(ps.map((p) => [p.chave, p]));
+    const ESPERADOS = [['content:capa.fotos.3.image', 'bloqueia', 'capa.fotos.2.image', /^A fotografia n\.º 3 da capa foi apagada/], ['content:capa.fotos.3.alt', 'avisa', 'capa.fotos.2.alt', /^A descrição da fotografia n\.º 3 da capa tem mais de 160/],
+      ['content:pneus.novos.image', 'bloqueia', 'pneus.novos.image', /^A fotografia dos pneus novos foi apagada/], ['content:pneus.seminovos.image', 'bloqueia', 'pneus.seminovos.image', /^A fotografia dos pneus seminovos não é um ficheiro/],
+      ['content:pneus.seminovos.alt', 'avisa', 'pneus.seminovos.alt', /^A descrição da fotografia dos pneus seminovos tem de ser texto/], ['content:servicos.fotos:vazia', 'bloqueia', 'servicos.fotos', /^As fotografias da página Serviços: a fila está vazia/],
+      ['content:loja.fotos', 'bloqueia', 'loja.fotos', /^As fotografias da Loja em «Brevemente» não têm a forma certa/]];
+    const mal = ESPERADOS.filter(([k, classe, campo, re]) => !(porChave[k] && porChave[k].classe === classe && porChave[k].campo === campo && re.test(porChave[k].mensagem) && porChave[k].ecra === 'Fotografias do site'));
+    certo(mal.length === 0 && ps.length === ESPERADOS.length, `os ${ESPERADOS.length} problemas de um content.json estragado: a classe, o campo, a mensagem e o ecrã certos (e mais nenhum)`, mal.map(([k]) => `${k}: ${JSON.stringify(porChave[k] || null)}`).join(' | ') || ps.map((p) => p.chave).join(', '));
+    certo(ps.every((p) => !/\b[a-z]+\.[a-z]+\.[a-z]+\b|\bfotos\b/.test(p.mensagem)), '   nenhuma mensagem fala em caminhos de JSON', ps.map((p) => p.mensagem).join(' | '));
+    // O sobre continua obrigatório, com as mensagens de antes.
+    const semSobre = dadosDeHoje(); delete semSobre.content.sobre;
+    const pSobre = R.problemas(semSobre, { imagemExiste: existeHoje }).find((p) => p.chave === 'content:sobre.image');
+    certo(pSobre && pSobre.classe === 'bloqueia' && pSobre.mensagem === 'Falta a fotografia da secção Sobre.' && pSobre.campo === 'sobre.image', 'sem o «sobre»: pára, como antes («Falta a fotografia da secção Sobre.»)', JSON.stringify(pSobre));
+  }
 
   /* ================================================================== */
   /* O INTERRUPTOR DA LOJA NO SITE (30 nov 2026): «Aberta» ou «Brevemente».
@@ -699,7 +798,7 @@ try {
 
   /* ================================================================== */
   secao('varrimento: apagar cada chave, uma a uma');
-  const ECRAS = /^(Produtos( › .+)?|Loja online( › (A loja no site|Pagamentos|Portes|Levantamento|Prazos e devoluções|Montagem))?|Fotografias do site|Contactos e horário|Serviços|Textos da página inicial|Dados da empresa|Publicação)$/;
+  const ECRAS = /^(Produtos( › .+)?|Loja online( › (A loja no site|Pagamentos|Portes|Levantamento|Prazos e devoluções|Montagem))?|Fotografias do site|Contactos e horário|Serviços|Textos do site|Dados da empresa|Publicação)$/;
   const CAMINHO_JSON = /\b(price_eur|weight_kg|label_[a-z_]+|eprel_id|tread_mm|warranty_months|return_cost_eur|max_days|estimate_[a-z_]+|quote_later|payment\.mode|[a-z]+\.[a-z]+\.[a-z]+)\b/;
   const bemDito = (p) => ECRAS.test(p.ecra) && p.mensagem && p.mensagem.length > 15 && !CAMINHO_JSON.test(p.mensagem);
   const OBRIG_PRODUTO = { sku: 'neutraliza', available: 'neutraliza', price_eur: 'neutraliza', stock: 'neutraliza', weight_kg: 'neutraliza', name: 'neutraliza', condition: 'neutraliza', featured: 'avisa', hidden: 'avisa', snow_3pmsf: 'avisa', ice_grip: 'avisa', category: 'avisa' };
@@ -745,8 +844,8 @@ try {
     if (/^shipping\.tiers/.test(c)) return 'avisa';        // hoje os portes são combinados: a tabela só avisa
     return 'bloqueia';
   });
-  // O segundo telefone, o Facebook e a nota do horário são opcionais; o resto pára.
-  const esperaSite = (c) => (/^(contactos\.(telefone2|facebook)|horario\.nota)$/.test(c) ? null : 'bloqueia');
+  // O segundo telefone, o Facebook, a nota do horário e as linhas dos pneus (a aparência C) são opcionais; o resto pára.
+  const esperaSite = (c) => (/^(contactos\.(telefone2|facebook)|horario\.nota|textos\.pneus(\.(novos|seminovos))?)$/.test(c) ? null : 'bloqueia');
   const esperaEmpresa = (c) => {
     if (/^(capital_social|conservatoria|geo|mapa)$/.test(c)) return null;
     if (/^(morada\.(concelho|distrito)|geo\.(lat|lng))$/.test(c)) return 'avisa';
@@ -875,7 +974,8 @@ try {
   certo(H('x<!--/ap:telefone-->').some((p) => /sem ter aberto/.test(p.mensagem)), 'fecho sem abertura: pára');
   certo(H('<!--ap:telefone senao-->').length > 0, '«senão» fora de uma variante: pára');
   certo(H('<a data-ap-href="whatsapp-orcamento" href="#">').length === 0 && H('<a data-ap-href="twitter" href="#">').length === 1, 'data-ap-href: nomes da lista fechada');
-  certo(H('<iframe data-ap-attr="data-map-embed:mapa-embed">').length === 0 && H('<iframe data-ap-attr="mapa-embed">').length === 1, 'data-ap-attr: «atributo:nome»');
+  certo(H('<div data-ap-attr="data-horario:horario">').length === 0 && H('<div data-ap-attr="horario">').length === 1 && H('<iframe data-ap-attr="data-map-embed:mapa-embed">').length === 1,
+    'data-ap-attr: «atributo:nome», com um nome da lista (o mapa-embed do mapa da Google saiu)');
   certo(H('<head></head>', { exigirMetas: true }).length === 2 && H('<meta content="351935218857" name="ap:whatsapp"><meta name="ap:telefone" content="935 218 857">', { exigirMetas: true }).length === 0, 'metas: exigidas quando o site.json for obrigatório (em qualquer ordem de atributos)');
   certo(G.problemasDoHtml('admin/index.html', '<head></head>', { exigirMetas: true }).length === 2, 'metas: exigidas também em admin/ (a excepção era a página do Pages CMS, que saiu na fase G)');
   certo(H('<!--ap:portes se=outra-->a<!--/ap:portes-->').some((p) => /tem de ser «se=a-combinar»/.test(p.mensagem)), 'variante com a condição errada: pára');
@@ -901,6 +1001,24 @@ try {
     const prep = ler('.github/preparar-site.sh');
     const iConteudo = prep.indexOf('.github/injetar-conteudo.py'); const iImagens = prep.indexOf('.github/injetar-imagens.py');
     certo(iConteudo > 0 && iImagens > iConteudo, 'o preparar-site.sh injecta o conteúdo ANTES das fotografias');
+    /* Os lugares das fotografias (a aparência C): os do injetar-imagens.py são os
+       FOTOS_DO_SITE das regras — a publicação escreve o que o painel deixa
+       escolher, e diz os mesmos nomes (o «hero» de antes saiu). */
+    const ri = spawnSync(PY, [join(RAIZ, '.github', 'injetar-imagens.py'), '--listas'], { encoding: 'utf8' });
+    let LI = null; try { LI = JSON.parse(ri.stdout).lugares; } catch { /* fica null */ }
+    const deLa = (LI || []).map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome]);
+    const daqui = R.FOTOS_DO_SITE.map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome]);
+    certo(ri.status === 0 && JSON.stringify(deLa) === JSON.stringify(daqui), 'as listas das fotografias são as mesmas no injetar-imagens.py e nas regras (chave, caminho, fila ou solta, e o nome)', `${JSON.stringify(deLa)} / ${JSON.stringify(daqui)} ${ri.stderr}`);
+    certo(Array.isArray(LI) && LI.every((l) => !l.legado && l.chave !== 'hero') && LI.every((l) => l.lado === (l.lista ? 1000 : 1400)),
+      '   e nenhum de antes (o «hero» saiu); as filas reduzem a 1000 px, as soltas a 1400', JSON.stringify(LI));
+    /* As de reserva: as 22 fotografias verdadeiras do retrato da C, copiadas tal
+       e qual das do Facebook do cliente (assets/img/photos/). */
+    const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
+    const PASTA_FOTOS = join(RAIZ, 'assets', 'uploads', 'fotos');
+    const fotosC = existsSync(PASTA_FOTOS) ? readdirSync(PASTA_FOTOS) : [];
+    const originais = new Set(readdirSync(join(RAIZ, 'assets', 'img', 'photos')).filter((f) => f.endsWith('.jpg')).map((f) => sha(join(RAIZ, 'assets', 'img', 'photos', f))));
+    certo(fotosC.length === 22 && fotosC.every((f) => /^[a-z]+(?:-[a-z]+)*\.jpg$/.test(f) && originais.has(sha(join(PASTA_FOTOS, f)))) && !fotosC.includes('descarga-de-pneus.jpg'),
+      'assets/uploads/fotos/: as 22 de reserva, cada uma igual, byte a byte, a uma de assets/img/photos/ (e não a do camião com a matrícula)', fotosC.join(', '));
   }
 
   /* ================================================================== */
@@ -916,7 +1034,17 @@ try {
      negrito e itálico: todos os textos de até 5 caracteres feitos de «a»,
      «*», espaço e mudança de linha. */
   {
-    const PAGINAS = G.paginasHtml(RAIZ);
+    /* As páginas verdadeiras e, ao lado delas, uma com os marcadores da
+       aparência C (dez 2026): enquanto as páginas novas não existem, é ela que
+       põe à prova o que cada marcador novo escreve. */
+    const MARCADORES_C = ['capa-sobretitulo', 'capa-titulo', 'capa-frase', 'pneus-novos', 'pneus-seminovos', 'marcas-faixa', 'servicos-grelha',
+      'servicos-lista', 'visita-frase', 'visita-factos', 'horario-linhas', 'telefones-linhas', 'orcamento-opcoes'];
+    const RAIZ_DIF = mkdtempSync(join(TMP, 'diferencial-'));
+    for (const p of G.paginasHtml(RAIZ)) { mkdirSync(dirname(join(RAIZ_DIF, p)), { recursive: true }); copyFileSync(join(RAIZ, p), join(RAIZ_DIF, p)); }
+    writeFileSync(join(RAIZ_DIF, 'pagina-c.html'), `${MARCADORES_C.map((m) => `<div>\n  <!--ap:${m}-->x<!--/ap:${m}-->\n</div>`).join('\n')}
+<a href="x" data-ap-href="como-chegar">Como chegar</a><a href="x" data-ap-href="direcoes">Como chegar</a><div class="horario" data-horario="x" data-ap-attr="data-horario:horario"></div>\n`);
+    const PAGINAS = [...G.paginasHtml(RAIZ), 'pagina-c.html'];
+    certo(MARCADORES_C.every((m) => G.MARCADORES.includes(m)) && ['como-chegar', 'horario', 'direcoes'].every((a) => G.ATRIBUTOS.includes(a)), `a página da C tem os ${MARCADORES_C.length} marcadores novos e os 3 atributos novos (e a guarda conhece-os)`);
     const folhas = (o, pre = []) => Object.entries(o).flatMap(([k, v]) => (v !== null && typeof v === 'object' ? folhas(v, [...pre, k]) : [[...pre, k]]));
     const HOSTIS = ['', ' ', '****', 'a****b', '***', '** **', '*a**b*', '**a*', '\u0085', 'x\u0085', '\u001f', 'x\u001fy', '\u001c', '\ufeff',
       '\ufeffx', '\u200b', '\u2028', 'a\u2028b', '\u00a0', '\u3000x\u3000', 'x\ny', 'x\r\ny', '\ud83d', 'x\udc00', 'Montagem 🚗',
@@ -933,6 +1061,11 @@ try {
         for (const v of [...HOSTIS, ...NAO_TEXTO]) juntar(`${qual}.${cam.join('.')} = ${JSON.stringify(v)}`, (d) => definirEm(d[qual], cam, clonar(v)));
       }
     }
+    // As linhas dos pneus (a aparência C): opcionais, e ainda não estão no site.json de hoje.
+    for (const k of ['novos', 'seminovos']) {
+      for (const v of [...HOSTIS, ...NAO_TEXTO]) juntar(`site.textos.pneus.${k} = ${JSON.stringify(v)}`, (d) => { d.site.textos.pneus = { novos: 'Das marcas que conhece.', seminovos: 'Verificados um a um.', [k]: clonar(v) }; });
+    }
+    for (const v of [null, [], 'x', {}, 5]) juntar(`site.textos.pneus = ${JSON.stringify(v)}`, (d) => { d.site.textos.pneus = clonar(v); });
     for (const [cam, valores] of [
       [['delivery', 'estimate_min_days'], [0, 1, 2, 5, 6, 30, 31, 2.5, '2', null]],
       [['delivery', 'estimate_max_days'], [1, 2, 5, 21, 30, 31, 4.5, null]],
@@ -950,7 +1083,7 @@ try {
       const aceites = casos.filter((c) => !regras.problemas(c.d, { imagemExiste: existeHoje }).some((p) => p.classe === 'bloqueia'));
       const f = join(TMP, `casos-${Math.random().toString(36).slice(2)}.json`);
       writeFileSync(f, JSON.stringify({ paginas: PAGINAS, casos: aceites.map((c) => ({ site: c.d.site, empresa: c.d.empresa, settings: c.d.settings })) }));
-      const r = spawnSync(PY, [join(RAIZ, '.github', 'injetar-conteudo.py'), '--casos', RAIZ, f], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      const r = spawnSync(PY, [join(RAIZ, '.github', 'injetar-conteudo.py'), '--casos', RAIZ_DIF, f], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
       let saida = null; try { saida = JSON.parse(r.stdout); } catch { /* fica null */ }
       if (!Array.isArray(saida) || saida.length !== aceites.length) return { erro: `o injector não respondeu (${r.status}): ${r.stderr.slice(-300)}`, aceites: aceites.length, furos: [] };
       return { aceites: aceites.length, furos: aceites.map((c, i) => [c.rotulo, saida[i]]).filter(([, e]) => e !== null) };
@@ -965,7 +1098,7 @@ try {
     try {
       const antes = execFileSync('git', ['-C', RAIZ, 'show', '80ba5c4:.github/regras.mjs'], { encoding: 'utf8' });
       const RA = await import(`data:text/javascript;base64,${Buffer.from(antes).toString('base64')}`);
-      const velho = diferencial(RA);
+      const velho = diferencial(regrasDeAntesDaC(RA));
       const temEstrelas = velho.furos.some(([rot]) => /\*\*\*\*/.test(rot));
       certo(!velho.erro && velho.furos.length >= 20 && temEstrelas, `   guarda da guarda: com as regras de antes (80ba5c4), o diferencial encontra ${velho.furos.length} valores que o painel gravava e a publicação recusava («****» incluído)`, velho.erro || '');
     } catch (e) {
@@ -1069,7 +1202,7 @@ try {
     try {
       const antes = execFileSync('git', ['-C', RAIZ, 'show', '81982ae:.github/regras.mjs'], { encoding: 'utf8' });
       const RA = await import(`data:text/javascript;base64,${Buffer.from(antes).toString('base64')}`);
-      const furos = prova(RA).filter((x) => x.furos.length);
+      const furos = prova(regrasDeAntesDaC(RA)).filter((x) => x.furos.length);
       certo(furos.length >= 5, `   guarda da guarda: com as regras do A2 (81982ae) a mesma prova encontra furos em ${furos.length} campos`, furos.map((x) => x.caminho).join(', '));
     } catch (e) {
       certo(false, '   guarda da guarda: ler as regras do A2 (81982ae) do git', String(e.message || e));
@@ -1393,16 +1526,40 @@ try {
     };
     const foraDoRodape = paginas.filter((p) => !soNoRodape(ler(p)));
     certo(foraDoRodape.length === 0, '   só no rodapé, uma vez por página (nem nos Contactos nem nos Termos)', foraDoRodape);
-    certo(!paginas.some((p) => /lr-botao/.test(ler(p))) && !/(^|\})\s*\.lr-discreto[^{}]*\{[^}]*(opacity|background)/m.test(ler('assets/css/styles.css').replace(/\/\*[\s\S]*?\*\//g, '')),
-      '   sem o botão com caixa, e sem nada que o esbata (o Renato quer o discreto)');
+    /* A folha do site (assets/css/site.css; a de antes, styles.css, saiu com a aparência C). */
+    const folhas = ['assets/css/site.css'].filter((f) => existsSync(join(RAIZ, f)));
+    const esbate = (f) => /(^|\})\s*[^{}]*\.lr-discreto[^{}]*\{[^}]*(opacity|background)/m.test(ler(f).replace(/\/\*[\s\S]*?\*\//g, ''));
+    certo(!paginas.some((p) => /lr-botao/.test(ler(p))) && folhas.includes('assets/css/site.css') && !folhas.some(esbate),
+      `   sem o botão com caixa, e sem nada que o esbata (o Renato quer o discreto): ${folhas.join(', ')}`);
     const semLigacoes = paginas.filter((p) => !['termos.html#entrega"', 'livre-resolucao.html"', 'termos.html#cancelamento"'].every((h) => ler(p).includes(h)));
     certo(semLigacoes.length === 0, 'o rodapé de todas as páginas liga para envios, devoluções e reembolsos, e cancelamento', semLigacoes);
 
-    const inicio = ler('index.html');
-    certo(!/cookie-banner|data-cookie/.test(inicio) && !/<iframe/i.test(inicio) && /data-fachada-mapa/.test(inicio), 'sem banner de cookies, e o mapa só com a fachada (nenhum iframe no HTML)');
-    certo(ler('legal/cookies.html').includes(LC.textoSemCookies({ comMapa: true })), 'a política de cookies diz o textoSemCookies() da biblioteca');
+    /* A página com o pedido de orçamento (os Contactos): sem banner de cookies nem iframe no HTML, com o mapa — o
+       desenho do OpenStreetMap dentro da página, sem pedidos nem consentimento — e a política de privacidade ligada.
+       Nenhuma página tem a fachada do mapa da Google (saiu a 1 dez 2026). */
+    const comPedido = paginas.filter((p) => /id="quote-form"/.test(ler(p)));
+    const malPedido = comPedido.filter((p) => {
+      const t = ler(p);
+      return /cookie-banner|data-cookie/.test(t) || /<iframe/i.test(t) || !/<svg class="mapa-c__desenho"/.test(t);
+    });
+    certo(comPedido.length >= 1 && malPedido.length === 0, `sem banner de cookies, nenhum iframe no HTML, e o mapa do OpenStreetMap: ${comPedido.join(', ')}`, malPedido.join(', '));
+    const comFachada = paginas.filter((p) => /data-fachada-mapa|data-ap-attr="[^"]*mapa-embed|assets\/js\/mapa\.js/.test(ler(p)));
+    certo(comFachada.length === 0 && !existsSync(join(RAIZ, 'assets', 'js', 'mapa.js')), '   e nenhuma página com a fachada do mapa da Google (o mapa.js saiu)', comFachada);
+    /* O mapa dos Contactos é o desenho do OpenStreetMap dentro da página (1 dez 2026): já não há mapa da Google nem
+       nada a autorizar. A política de cookies diz só o textoSemCookies({ comMapa: false }) da biblioteca (a frase das
+       definições é a do mapa: sai), e as duas políticas deixam de falar do mapa. */
+    const artigo = (rel) => (ler(rel).match(/<article\b[\s\S]*?<\/article>/) || [''])[0];
+    const blocoCookies = (artigo('legal/cookies.html').match(/<!-- legal-comum:cookies-texto v[\d.]+ -->\n([\s\S]*?)\n\s*<!-- \/legal-comum:cookies-texto -->/) || [])[1];
+    certo(blocoCookies?.trim() === `<p>${LC.textoSemCookies({ comMapa: false })}</p>`, 'a política de cookies diz o textoSemCookies({ comMapa: false }) da biblioteca, e mais nada nesse bloco', blocoCookies);
+    const lido = (rel) => artigo(rel).replace(/<!--[\s\S]*?-->/g, '');   // o que o visitante lê (sem os comentários)
+    certo(!/mapa/i.test(lido('legal/cookies.html')) && !/mapa/i.test(lido('legal/privacidade.html')) && !/mapa-autorizado|fachada/i.test(artigo('legal/cookies.html')),
+      '   nem a política de cookies nem a de privacidade falam de mapa (nem da chave mapa-autorizado)');
+    const GOOGLE_SEM_MAPA = LC.destinatariosHtml({ alojamento: 'cloudflare', dns: 'cloudflare', email: 'google', mapas: null, whatsapp: true, facebookPage: true, envioEmails: 'resend', pagamentos: ['stripe'] })
+      .split('\n').find((l) => l.startsWith('<tr><td>Google'));
+    certo(GOOGLE_SEM_MAPA && artigo('legal/privacidade.html').includes(GOOGLE_SEM_MAPA) && /caixa de correio \(Gmail/.test(GOOGLE_SEM_MAPA),
+      '   na privacidade, a Google fica só com o Gmail: a linha é a da biblioteca sem o mapa (destinatariosHtml, mapas: null)', GOOGLE_SEM_MAPA);
     // A frase curta junto do formulário saiu a 8 nov 2026 (não é obrigatória): a política fica ligada no rodapé da mesma página.
-    certo(inicio.includes('href="legal/privacidade.html"'), 'a página do formulário de orçamento liga para a política de privacidade (rodapé)');
+    certo(comPedido.every((p) => ler(p).includes('href="legal/privacidade.html"')), 'as páginas do formulário de orçamento ligam para a política de privacidade (rodapé)');
     const priv = ler('legal/privacidade.html');
     certo(/Cloudflare, Inc\./.test(priv) && /Stripe/.test(priv) && /Resend/.test(priv) && /Meta Platforms/.test(priv) && /400 dias/.test(priv) && /legal-comum:direitos/.test(priv),
       'a privacidade: os destinatários (Cloudflare, Stripe, Resend, Meta), os 400 dias do KV e os direitos');
@@ -1425,6 +1582,191 @@ try {
     // (o Renato, 8 nov 2026).
     certo(!comFicha.includes('Excelente') && !(await cartoes([{ ...bateria, ...ficha, description: 'Polaridade + à direita, caixa L2.' }])).includes('Polaridade + à direita, caixa L2.'), '   a descrição fica para o resumo do checkout, não no cartão');
     certo(/it\.description/.test(ler('assets/js/checkout.js')), '   e o resumo do checkout mostra-a');
+  }
+
+  /* ================================================================== */
+  secao('a aparência C: o site.js no vm (o «Aberto agora» e a mensagem do pedido de orçamento)');
+  /* O assets/js/site.js verdadeiro, num vm SEM document: as duas funções puras
+     ficam em window antes de qualquer acesso ao DOM, e sem document o resto não
+     corre. A hora é a de Lisboa, venha o relógio de onde vier. */
+  {
+    const temJs = existsSync(join(RAIZ, 'assets', 'js', 'site.js'));
+    const caixa = { window: {} };
+    let erro = '';
+    if (temJs) { try { vm.runInNewContext(ler('assets/js/site.js'), caixa); } catch (e) { erro = String(e); } }
+    certo(temJs && !erro && typeof caixa.window.APHorario?.estado === 'function' && typeof caixa.window.APOrcamento?.mensagem === 'function',
+      'assets/js/site.js corre num vm sem document e deixa window.APHorario.estado e window.APOrcamento.mensagem', temJs ? erro : 'não existe');
+    const estado = caixa.window.APHorario?.estado ?? (() => ({}));
+    const mensagem = caixa.window.APOrcamento?.mensagem ?? (() => '');
+    const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const ver = (h, quando) => { try { return estado(h, new Date(quando)); } catch (e) { return String(e); } };
+    // O horário de hoje (data/site.json), como o data-horario da página o traz.
+    const DIA = [['09:00', '19:00']];
+    const H = { seg: DIA, ter: DIA, qua: DIA, qui: DIA, sex: DIA, sab: [['09:00', '13:00']], dom: [] };
+    certo(eq(ver(H, '2026-12-07T10:00:00Z'), { aberto: true, texto: 'Aberto agora · fecha às 19:00' }), 'segunda, 10:00 em Lisboa: aberto, «Aberto agora · fecha às 19:00»', JSON.stringify(ver(H, '2026-12-07T10:00:00Z')));
+    certo(ver(H, '2026-12-07T07:30:00Z').texto === 'Fechado · abre hoje às 9:00' && ver(H, '2026-12-07T07:30:00Z').aberto === false, 'segunda, 7:30: «Fechado · abre hoje às 9:00»', JSON.stringify(ver(H, '2026-12-07T07:30:00Z')));
+    certo(ver(H, '2026-12-05T14:00:00Z').texto === 'Fechado · abre segunda às 9:00', 'sábado à tarde: «Fechado · abre segunda às 9:00»', JSON.stringify(ver(H, '2026-12-05T14:00:00Z')));
+    certo(ver(H, '2026-12-06T12:00:00Z').texto === 'Fechado · abre segunda às 9:00', 'domingo ao meio-dia: «Fechado · abre segunda às 9:00»', JSON.stringify(ver(H, '2026-12-06T12:00:00Z')));
+    certo(ver(H, '2026-12-07T19:00:00Z').texto === 'Fechado · abre terça às 9:00', 'segunda, 19:00 em ponto: já fechou, «abre terça às 9:00»', JSON.stringify(ver(H, '2026-12-07T19:00:00Z')));
+    certo(ver(H, '2026-07-06T08:30:00Z').texto === 'Aberto agora · fecha às 19:00', 'hora de verão: 8:30 UTC são 9:30 em Lisboa, aberto', JSON.stringify(ver(H, '2026-07-06T08:30:00Z')));
+    certo(ver({ ...H, seg: [['09:00', '13:00'], ['14:30', '19:00']] }, '2026-12-07T13:45:00Z').texto === 'Fechado · abre hoje às 14:30', 'dois períodos, à hora de almoço: «Fechado · abre hoje às 14:30»', JSON.stringify(ver({ ...H, seg: [['09:00', '13:00'], ['14:30', '19:00']] }, '2026-12-07T13:45:00Z')));
+    certo(ver({ ...H, seg: [['14:30', '19:00'], ['08:30', '12:30']] }, '2026-12-07T07:00:00Z').texto === 'Fechado · abre hoje às 8:30', '   os períodos por qualquer ordem: abre no primeiro do dia');
+    certo(eq(ver({ seg: [], ter: [], qua: [], qui: [], sex: [], sab: [], dom: [] }, '2026-12-07T10:00:00Z'), { aberto: false, texto: 'Fechado' }) && eq(ver({}, '2026-12-07T10:00:00Z'), { aberto: false, texto: 'Fechado' }),
+      'uma semana sem horas (ou sem dados): «Fechado», sem erro');
+    certo(mensagem({ nome: 'Ana', servico: 'Travões', medida: '205/55 R16', mensagem: 'Duas rodas.' }) === 'Olá! Sou Ana. Preciso de: Travões. Medida do pneu: 205/55 R16. Duas rodas. Podem dar-me um orçamento?',
+      'a mensagem do WhatsApp: nome, serviço, medida e mensagem', mensagem({ nome: 'Ana', servico: 'Travões', medida: '205/55 R16', mensagem: 'Duas rodas.' }));
+    certo(mensagem({ nome: 'Ana', servico: '', medida: '', mensagem: '' }) === 'Olá! Sou Ana. Podem dar-me um orçamento?', '   só com o nome: «Olá! Sou Ana. Podem dar-me um orçamento?»');
+    certo(mensagem({ nome: '  Ana  ', servico: 'Pneus', medida: '   ', mensagem: ' Duas rodas. ' }) === 'Olá! Sou Ana. Preciso de: Pneus. Duas rodas. Podem dar-me um orçamento?', '   os espaços à volta não contam (uma medida só de espaços fica de fora)');
+  }
+
+  /* ================================================================== */
+  secao('a aparência C: a folha, as letras e os logótipos (assets/css/site.css, ao lado dos de antes)');
+  {
+    const temCss = existsSync(join(RAIZ, 'assets', 'css', 'site.css'));
+    const css = temCss ? ler('assets/css/site.css') : '';
+    const js = existsSync(join(RAIZ, 'assets', 'js', 'site.js')) ? ler('assets/js/site.js') : '';
+    certo(temCss && js, 'assets/css/site.css e assets/js/site.js existem');
+    /* Nenhum pedido para fora: fora dos comentários, nenhum http (nem //) na folha — os desenhos em data: não
+       pedem nada — e, no JS, só o https://wa.me/ do pedido de orçamento. */
+    const cssSemNada = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\(\s*"data:[^"]*"\s*\)|url\(\s*'data:[^']*'\s*\)|url\(\s*data:[^)]*\)/g, 'url()');
+    const jsSemComentarios = js.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/.*$/gm, '$1');
+    const urlsJs = [...jsSemComentarios.matchAll(/https?:\/\/[^\s'"`)]*/g)].map((m) => m[0]);
+    certo(temCss && !/https?:|url\(\s*['"]?\/\/|@import/i.test(cssSemNada), 'a folha não pede nada para fora (letras alojadas, nenhum @import nem http)');
+    certo(js && urlsJs.length > 0 && urlsJs.every((u) => u.startsWith('https://wa.me/')), '   e o JS só fala do https://wa.me/ (o pedido de orçamento)', urlsJs.join(' '));
+    const faces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]);
+    const face = (familia, ficheiro, peso) => faces.some((f) => f.includes(`font-family: '${familia}'`) && f.includes(`url(../fonts/${ficheiro})`) && (!peso || new RegExp(`font-weight:\\s*${peso}\\b`).test(f)));
+    certo(face('Anybody', 'anybody-latin.woff2') && existsSync(join(RAIZ, 'assets', 'fonts', 'anybody-latin.woff2'))
+      && existsSync(join(RAIZ, 'assets', 'fonts', 'OFL-anybody.txt')) && /SIL Open Font License/.test(ler('assets/fonts/OFL-anybody.txt')),
+      'a Anybody vem de ../fonts/anybody-latin.woff2 (alojada), e a licença OFL está ao lado (OFL-anybody.txt)');
+    certo(face('Oswald', 'oswald-600.woff2', 600) && face('Oswald', 'oswald-700.woff2', 700), '   a Oswald 600 e 700 é a do site (../fonts/)');
+    const png = (rel) => { try { const b = readFileSync(join(RAIZ, rel)); return b.toString('latin1', 12, 16) === 'IHDR' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; } catch { return null; } };
+    certo(JSON.stringify([png('assets/img/logo-1200.png'), png('assets/img/logo-branco-1200.png')]) === '[[1200,543],[1200,543]]',
+      'os dois logótipos da C (o original e o de letras brancas), o mesmo desenho a 1200 × 543', JSON.stringify([png('assets/img/logo-1200.png'), png('assets/img/logo-branco-1200.png')]));
+    const pequenas = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => Number(m[1])).filter((n) => n < 12);
+    certo(temCss && pequenas.length === 0, 'nenhuma letra abaixo dos 12 px na folha', pequenas.join(', '));
+    /* O que o injector escreve (os marcadores da C, Tarefa 3) e as peças que se juntam às páginas: cada classe com a
+       sua regra na folha. */
+    const vestidas = ['sobre__grupo', 'capa__linha', 'capa__caixa', 'capa__caixa--desce', 'capa__caixa--acento', 'marcas__lista', 'servico', 'servico__nome',
+      'servico__frase', 'servico__wa', 'visita__frase', 'factos', 'horario__linhas', 'horario__nota', 'horario__estado', 'contacto__valor', 'nota-chamada',
+      'etiqueta', 'fila__lista', 'grelha-servicos', 'mapa-c', 'mapa-c__credito', 'mapa-c__ligacao', 'lr-discreto', 'container', 'btn--ghost', 'field',
+      'co__card', 'co__done', 'co-item', 'legal', 'legal-box', 'destinatarios', 'pcard__eprel', 'loja-breve', 'pneus__loja'];
+    const semRegra = vestidas.filter((c) => !new RegExp(`\\.${c.replace(/-/g, '\\-')}(?![\\w-])[^{}]*\\{`).test(css.replace(/\/\*[\s\S]*?\*\//g, '')));
+    certo(temCss && semRegra.length === 0, 'a folha veste o que o injector escreve e as peças das páginas (o checkout, o obrigado, as legais, a loja)', semRegra.join(', '));
+    certo(/\.marcas:not\(:has\(li\)\)\s*\{[^}]*display:\s*none/.test(css) && /\.pneu__linha:empty\s*\{[^}]*display:\s*none/.test(css),
+      '   sem marcas, a faixa preta não aparece; uma linha dos pneus vazia também não');
+    certo(/\.topo:has\(\.nav__cart\)\s+\.topo__orcamento span/.test(css) && !/topo--loja|c-cabecalho-preto/.test(css), '   o «Orçamento» só com o desenho num ecrã estreito quando há carrinho (sem classes da loja no cabeçalho)');
+  }
+
+  /* ================================================================== */
+  secao('a aparência C: um só cabeçalho e um só rodapé (os de servicos.html, em todas as páginas da C)');
+  /* Onze cópias do cabeçalho e do rodapé: em cada página com o cabeçalho da C, o <header class="topo"> e o
+     <footer class="rodape">, normalizados, são os de servicos.html. Normalizar = sem o aria-current da página atual,
+     os href/src sem ../ nem / à frente (as legais estão numa pasta, a 404 usa caminhos absolutos), a ligação ao início
+     como ./, e o carrinho do cabeçalho em branco (só existe onde o cart.js carrega). Todas as páginas têm o da C. */
+  {
+    const paginas = G.paginasHtml(RAIZ);
+    const CAB = /<header class="topo"[\s\S]*?<\/header>/;
+    const ROD = /<footer class="rodape"[\s\S]*?<\/footer>/;
+    const normal = (t) => (t == null ? null : t
+      .replace(/ aria-current="page"/g, '')
+      .replace(/<!--ap:loja se=aberta--><button class="topo__icone nav__cart"[\s\S]*?<\/button><!--ap:loja senao--><!--\/ap:loja-->/g, '<!--ap:loja se=aberta--><!--ap:loja senao--><!--/ap:loja-->')
+      .replace(/\b(href|src)="(?:\.\.\/)+/g, '$1="')
+      .replace(/\b(href|src)="\/(?!\/)/g, '$1="')
+      .replace(/\bhref=""/g, 'href="./"'));
+    const peca = (rel, re) => normal((ler(rel).match(re) || [null])[0]);
+    const daC = paginas.filter((p) => /<header class="topo"/.test(ler(p)));
+    const cab = existsSync(join(RAIZ, 'servicos.html')) ? peca('servicos.html', CAB) : null;
+    const rod = existsSync(join(RAIZ, 'servicos.html')) ? peca('servicos.html', ROD) : null;
+    certo(daC.includes('servicos.html') && cab && rod, `a servicos.html tem o cabeçalho e o rodapé da C (as páginas da C: ${daC.join(', ')})`);
+    certo(paginas.length === 11 && daC.length === paginas.length, `   e TODAS as ${paginas.length} páginas são da C`, paginas.filter((p) => !daC.includes(p)));
+    /* O que saiu com a aparência C: a folha e o JS de antes, a Inter, a Oswald 500 e o mapa.js da fachada do Google. */
+    const SAIU = ['assets/css/base.css', 'assets/css/styles.css', 'assets/js/main.js', 'assets/js/mapa.js',
+      'assets/fonts/inter-400.woff2', 'assets/fonts/inter-500.woff2', 'assets/fonts/inter-600.woff2', 'assets/fonts/inter-700.woff2', 'assets/fonts/oswald-500.woff2'];
+    const usam = paginas.filter((p) => /base\.css|styles\.css|main\.js|mapa\.js|inter-\d|oswald-500|'Inter'/.test(ler(p)));
+    certo(usam.length === 0 && SAIU.every((f) => !existsSync(join(RAIZ, f))) && !/'Inter'|inter-\d|oswald-500/.test(ler('assets/css/site.css')),
+      '   nenhuma página usa base.css, styles.css, main.js, mapa.js nem a Inter (e os ficheiros saíram)', [...usam, ...SAIU.filter((f) => existsSync(join(RAIZ, f)))]);
+    const outros = daC.filter((p) => peca(p, CAB) !== cab || peca(p, ROD) !== rod);
+    certo(cab && outros.length === 0, '   e todas as páginas da C têm os mesmos (tirando a página atual, os caminhos e o carrinho)', outros.join(', '));
+    const umDeCada = daC.filter((p) => (ler(p).match(/<header\b[^>]*class="topo"/g) || []).length !== 1 || (ler(p).match(/<footer\b[^>]*class="rodape"/g) || []).length !== 1
+      || (ler(p).match(/class="topo__riscas"/g) || []).length !== 1);
+    certo(daC.length > 0 && umDeCada.length === 0, '   um só cabeçalho (com as riscas) e um só rodapé em cada uma', umDeCada.join(', '));
+    const comCarrinho = daC.filter((p) => /data-cart-open/.test(ler(p)));
+    certo(comCarrinho.every((p) => !p.includes('/') && !['checkout.html', 'obrigado.html', '404.html'].includes(p)),
+      '   o carrinho só nas páginas da raiz onde o cart.js carrega (nunca no checkout, no obrigado, na 404 nem nas legais)', comCarrinho.join(', '));
+    const s = existsSync(join(RAIZ, 'servicos.html')) ? ler('servicos.html') : '';
+    certo(/<nav class="topo__nav"[\s\S]*?<a href="servicos\.html" aria-current="page">/.test(s) && /<ul class="menu__lista"[\s\S]*?<a href="servicos\.html" aria-current="page">/.test(s)
+      && (s.match(/aria-current="page"/g) || []).length === 2, '   na servicos.html, «Serviços» marcado como a página atual (no cabeçalho e no menu do telemóvel)');
+    certo(/<img src="assets\/img\/logo-1200\.png" width="1200" height="543" alt="Armazém dos Pneus">/.test(cab || '') && /<img src="assets\/img\/logo-branco-1200\.png" width="1200" height="543" alt="Armazém dos Pneus"/.test(rod || '')
+      && !/Gestão|backoffice/.test(rod || '') && !/NIF|<!--ap:denominacao-->|<!--ap:email-->|<!--ap:morada/.test(rod || ''),
+      '   o logótipo original no cabeçalho e o de letras brancas no rodapé; o rodapé sem «Gestão» nem a firma, o NIF, o email ou a morada');
+  }
+
+  /* ================================================================== */
+  secao('o SEO: o sitemap, os canónicos e o noindex (as legais fora do Google)');
+  /* A regra do Renato para todos os sites (13 nov 2026): as páginas legais e de políticas com noindex e fora do sitemap,
+     sem Disallow no robots.txt (o Google tem de as ler para ver o noindex); no sitemap só as páginas de destino, cada
+     uma com o canónico igual ao <loc>, um título e uma descrição seus, e dados estruturados que se lêem. */
+  {
+    const NO_AR = 'https://armazemdospneus.pt/';
+    const DESTINO = { 'index.html': NO_AR, 'servicos.html': `${NO_AR}servicos.html`, 'contactos.html': `${NO_AR}contactos.html`, 'loja.html': `${NO_AR}loja.html` };
+    const sitemap = ler('sitemap.xml');
+    const locs = [...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
+    certo(JSON.stringify(locs) === JSON.stringify(Object.values(DESTINO)), 'o sitemap tem as 4 páginas de destino, e só elas: o início, Serviços, Contactos e a Loja', locs.join(' '));
+    const um = (t, re) => (t.match(re) || [])[1] ?? null;
+    const titulo = (t) => um(t, /<title>([^<]*)<\/title>/);
+    const descricao = (t) => um(t, /<meta name="description" content="([^"]*)"/);
+    const canonico = (t) => um(t, /<link rel="canonical" href="([^"]*)"/);
+    const robots = (t) => um(t, /<meta name="robots" content="([^"]*)"/);
+    const malDestino = Object.entries(DESTINO).filter(([rel, loc]) => { const t = ler(rel); return canonico(t) !== loc || !titulo(t) || !descricao(t) || robots(t) !== null; });
+    certo(malDestino.length === 0, '   cada uma com o canónico igual ao <loc>, um título e uma descrição, e sem noindex', malDestino.map(([r]) => r));
+    const titulos = Object.keys(DESTINO).map((r) => titulo(ler(r)));
+    const descricoes = Object.keys(DESTINO).map((r) => descricao(ler(r)));
+    certo(new Set(titulos).size === 4 && new Set(descricoes).size === 4, '   os títulos e as descrições não se repetem', titulos);
+    const fora = G.paginasHtml(RAIZ).filter((p) => !DESTINO[p]);
+    const semNoindex = fora.filter((p) => !/\bnoindex\b/.test(robots(ler(p)) || ''));
+    certo(fora.length === 7 && semNoindex.length === 0, `as outras ${fora.length} (as 4 legais, o checkout, o obrigado e a 404) com noindex: ${fora.join(', ')}`, semNoindex);
+    certo(robots(ler('legal/privacidade.html')) === 'noindex, follow' && ['legal/termos.html', 'legal/cookies.html', 'legal/livre-resolucao.html'].every((p) => robots(ler(p)) === 'noindex'),
+      '   as legais com noindex (a privacidade, como estava, com noindex, follow)');
+    certo(!locs.some((l) => fora.some((p) => l === NO_AR + p)), '   e nenhuma delas no sitemap');
+    const proibidos = ler('robots.txt').split('\n').map((l) => l.replace(/#.*/, '').trim()).filter((l) => /^disallow:/i.test(l)).map((l) => l.slice(9).trim()).filter(Boolean);
+    const tapadas = [...fora, ...Object.keys(DESTINO)].filter((p) => proibidos.some((d) => `/${p}`.startsWith(d)));
+    certo(/^User-agent: \*$/m.test(ler('robots.txt')) && /^Sitemap: https:\/\/armazemdospneus\.pt\/sitemap\.xml$/m.test(ler('robots.txt')) && tapadas.length === 0,
+      'o robots.txt não tapa nenhuma página (sem Disallow: o Google tem de ler o noindex) e aponta para o sitemap', tapadas);
+    const grafo = (rel) => { try { return [...ler(rel).matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].flatMap((m) => { const j = JSON.parse(m[1]); return j['@graph'] || [j]; }); } catch { return null; } };
+    const todas = G.paginasHtml(RAIZ);
+    const ilegiveis = todas.filter((p) => grafo(p) === null);
+    certo(ilegiveis.length === 0, `o JSON-LD das ${todas.length} páginas lê-se`, ilegiveis);
+    const tipos = (rel) => (grafo(rel) || []).flatMap((n) => [].concat(n['@type']));
+    const inicio = grafo('index.html') || [];
+    certo(inicio.some((n) => n['@id'] === `${NO_AR}#business`) && tipos('index.html').includes('WebSite') && tipos('index.html').includes('WebPage'),
+      '   o início tem o negócio (#business), o WebSite e o WebPage');
+    const migalhas = (rel) => (grafo(rel) || []).find((n) => n['@type'] === 'BreadcrumbList')?.itemListElement?.length ?? 0;
+    certo(migalhas('servicos.html') === 2 && migalhas('contactos.html') === 2 && migalhas('loja.html') === 2, '   Serviços, Contactos e a Loja têm o BreadcrumbList com 2 itens (Início › a página)');
+  }
+
+  /* ================================================================== */
+  secao('a aparência C: o mapa dos Contactos (o desenho do OpenStreetMap dentro da página: sem pedidos, cookies nem consentimento)');
+  /* O scripts/mapa.mjs desenha-o com os dados guardados em scripts/osm-armazem.json e escreve-o em scripts/mapa.svg e
+     dentro da contactos.html. Tocar no mapa abre a loja no Google Maps (o mapa do painel); «Como chegar» dá o caminho
+     até às coordenadas da loja; o crédito do OpenStreetMap (ODbL) fica por cima, e também é ligação. */
+  {
+    const t = existsSync(join(RAIZ, 'contactos.html')) ? ler('contactos.html') : '';
+    const svg = existsSync(join(RAIZ, 'scripts', 'mapa.svg')) ? ler('scripts/mapa.svg') : '';
+    const dentro = (t.match(/<!-- mapa: [^>]*-->\n([\s\S]*?)\n\s*<!-- \/mapa -->/) || [])[1] || '';
+    certo(t && svg && dentro === svg.replace(/<!--[\s\S]*?-->\n?/g, '').trim() && /^<svg class="mapa-c__desenho"[^>]*role="img" aria-label="Mapa: /.test(dentro),
+      'a contactos.html tem dentro o mapa que o scripts/mapa.mjs desenhou (o scripts/mapa.svg, sem o comentário)');
+    certo(existsSync(join(RAIZ, 'scripts', 'osm-armazem.json')) && /dados do OpenStreetMap \(© OpenStreetMap contributors, ODbL\)/.test(svg),
+      '   e os dados do OpenStreetMap ficam guardados ao lado do script (o mapa redesenha-se sem rede)');
+    certo(dentro && !/\b(?:href|src)="(?!#)/.test(dentro) && !/url\((?!#)/.test(dentro) && !/<(?:image|use|foreignObject|script)\b/.test(dentro),
+      '   o desenho não pede nada a ninguém (só referências a si próprio, #…)');
+    const figura = (t.match(/<figure class="mapa-c">[\s\S]*?<\/figure>/) || [''])[0];
+    certo(/<a class="mapa-c__ligacao" href="https:\/\/[^"]+" data-ap-href="como-chegar" target="_blank" rel="noopener">[\s\S]*?<span class="so-leitor">Abrir o <!--ap:nome-->[^<]+<!--\/ap:nome--> no Google Maps<\/span><\/a>/.test(figura),
+      'o mapa todo é uma ligação à loja no Google Maps (o mapa do painel, data-ap-href="como-chegar"), num separador novo');
+    certo(/<figcaption class="mapa-c__credito"><a href="https:\/\/www\.openstreetmap\.org\/copyright" target="_blank" rel="noopener">© OpenStreetMap<\/a><\/figcaption>/.test(figura)
+      && figura.indexOf('mapa-c__credito') > figura.indexOf('mapa-c__ligacao'), '   com o crédito «© OpenStreetMap» por cima, também ligação (a licença ODbL)');
+    certo(/<a class="botao botao--cheio" href="https:\/\/www\.google\.com\/maps\/dir\/\?api=1&amp;destination=[^"]+" data-ap-href="direcoes" target="_blank" rel="noopener">[\s\S]{0,700}?<span>Como chegar<\/span><\/a>/.test(t),
+      '«Como chegar»: o caminho no Google Maps até à loja (data-ap-href="direcoes"), num separador novo');
+    certo(t && !/data-fachada-mapa|assets\/js\/mapa\.js|<iframe|output=embed/.test(t), '   e nada da fachada do mapa do Google (nem o mapa.js, nem iframe)');
   }
 
   /* ================================================================== */
@@ -1686,15 +2028,39 @@ esac
         const redirects = readFileSync(join(pub, '_site', '_redirects'), 'utf8').split('\n');
         certo(!existsSync(join(pub, '_site', 'admin')) && redirects.includes('/admin https://backoffice.armazemdospneus.pt/ 301') && redirects.includes('/admin/* https://backoffice.armazemdospneus.pt/ 301'),
           'a _site publicada não tem a página do Pages CMS (admin/), e o /admin reencaminha para o painel');
+        certo(redirects.includes('/servicos /servicos.html 301'), 'o /servicos (sem .html) reencaminha para a página Serviços (301)', redirects.filter((l) => /servicos/.test(l)).join(' | '));
+        certo(redirects.includes('/contactos /contactos.html 301'), 'o /contactos (sem .html) reencaminha para a página Contactos (301)', redirects.filter((l) => /contactos/.test(l)).join(' | '));
+        /* O _headers: um ano de cache para cada fotografia reduzida (o nome muda
+           quando ela muda) e um dia para cada letra — uma regra por ficheiro, e
+           não «opt/*», que dava o ano também à 404 de um nome que não existe. A
+           Cloudflare aceita até 100; com as filas da C são mais fotografias. */
+        const headers = readFileSync(join(pub, '_site', '_headers'), 'utf8');
+        const blocos = {}; let atual = null;
+        for (const l of headers.split('\n')) { if (l.startsWith('/')) { atual = l.trim(); blocos[atual] = []; } else if (atual && l.trim()) blocos[atual].push(l.trim()); }
+        const regrasH = Object.keys(blocos);
+        const ficheirosDe = (pasta) => (existsSync(join(pub, '_site', pasta)) ? readdirSync(join(pub, '_site', pasta)).map((f) => `/${pasta}/${f}`).sort() : []);
+        const opt = ficheirosDe('assets/uploads/opt'); const letras = ficheirosDe('assets/fonts');
+        const comAno = regrasH.filter((p) => blocos[p].includes('Cache-Control: public, max-age=31536000, immutable')).sort();
+        const comDia = regrasH.filter((p) => blocos[p].includes('Cache-Control: public, max-age=86400')).sort();
+        certo(opt.length >= 2 && letras.length >= 1 && JSON.stringify(comAno) === JSON.stringify(opt) && JSON.stringify(comDia) === JSON.stringify(letras) && regrasH.length < 100,
+          `o _headers publicado tem uma regra por fotografia reduzida (${opt.length}, com um ano) e por letra (${letras.length}, com um dia), e menos de 100 (${regrasH.length})`, headers.slice(0, 400));
+        /* O JSON-LD do início publicado: as imagens do negócio são a 1.ª da capa e a de «Visite-nos», já reduzidas. */
+        const ld = (readFileSync(join(pub, '_site', 'index.html'), 'utf8').match(/<script type="application\/ld\+json" data-ap-jsonld>([\s\S]*?)<\/script>/) || [])[1];
+        const grafo = ld ? JSON.parse(ld)['@graph'] : [];
+        const neg = grafo.find((n) => String(n['@id']).endsWith('#business')) || {};
+        const pag = grafo.find((n) => n['@type'] === 'WebPage') || {};
+        certo(/^https:\/\/armazemdospneus\.pt\/assets\/uploads\/opt\/capa-[0-9a-f]{10}\.jpg$/.test((neg.image || [])[0]) && /^https:\/\/armazemdospneus\.pt\/assets\/uploads\/opt\/sobre-[0-9a-f]{10}\.jpg$/.test((neg.image || [])[1])
+          && pag.primaryImageOfPage === (neg.image || [])[0] && existsSync(join(pub, '_site', String((neg.image || [])[0]).replace('https://armazemdospneus.pt/', ''))),
+          'o JSON-LD do início publicado: a 1.ª fotografia da capa e a de «Visite-nos», reduzidas (e a da página é a da capa)', JSON.stringify([neg.image, pag.primaryImageOfPage]));
       }
 
       /* Achado L8-03: a guarda passa e a publicação pára depois (aqui, a
-         fotografia do topo existe mas não se abre). A mensagem tem de chegar
-         ao painel (::error) e à issue (o ficheiro que o job «avisar» lê). */
+         fotografia de «Visite-nos» existe mas não se abre). A mensagem tem de
+         chegar ao painel (::error) e à issue (o ficheiro que o job «avisar» lê). */
       const copia2 = join(TMP, 'repo-foto'); mkdirSync(copia2);
       for (const f of ficheiros) { mkdirSync(dirname(join(copia2, f)), { recursive: true }); copyFileSync(join(RAIZ, f), join(copia2, f)); }
       for (const f of ['.github/preparar-site.sh', '.github/preparar-cloudflare.sh']) execFileSync('chmod', ['+x', join(copia2, f)]);
-      writeFileSync(join(copia2, HOJE.content.hero.image.replace(/^\/+/, '')), 'isto não é uma fotografia');
+      writeFileSync(join(copia2, HOJE.content.sobre.image.replace(/^\/+/, '')), 'isto não é uma fotografia');
       const rt2 = join(TMP, 'runner-temp-2'); mkdirSync(rt2);
       const env2 = { RUNNER_TEMP: rt2, PATH: `${bin}:${process.env.PATH}` };
       const conf = correrPasso('Conferir o conteúdo', copia2, env2);
@@ -1702,7 +2068,7 @@ esac
       const ficheiroPrep = join(rt2, 'preparar.txt');
       const textoPrep = existsSync(ficheiroPrep) ? readFileSync(ficheiroPrep, 'utf8') : '';
       certo(conf.status === 0 && prepara.status !== 0, 'uma fotografia estragada: a guarda passa e o «Preparar…» pára (o pipe não esconde a falha)', `${conf.status}/${prepara.status}`);
-      certo(/^::error title=Fotografias do site::A fotografia do topo .* não se consegue abrir/m.test(prepara.out) && /^ERRO: A fotografia do topo/m.test(textoPrep),
+      certo(/^::error title=Fotografias do site::A fotografia de «Visite-nos» .* não se consegue abrir/m.test(prepara.out) && /^ERRO: A fotografia de «Visite-nos»/m.test(textoPrep),
         '   a mensagem sai como ::error (para o painel) e fica no ficheiro que vai para a issue', prepara.out.slice(-400));
     }
   }

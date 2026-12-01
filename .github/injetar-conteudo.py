@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Escreve no HTML publicado o que o dono muda no painel: contactos, horário,
-serviços, textos da página inicial, marcas e dados da empresa (data/site.json e
+serviços, textos do site, marcas e dados da empresa (data/site.json e
 data/empresa.json), e — nos Termos — os portes, os prazos e o custo de
 devolução das definições da loja (data/settings.json).
 
@@ -19,14 +19,14 @@ reserva que lá estão escritos.
   1. Texto ou bloco:  <!--ap:telefone-->935 218 857<!--/ap:telefone-->
      O que está entre os dois é trocado pelo valor (escapado) ou pelo bloco
      gerado (serviços, horário…). Um bloco de vários itens (serviços, marcas,
-     destaques, parágrafos) separa-os com a indentação da linha onde o
-     marcador abre — a página publicada fica igual à escrita à mão.
+     parágrafos, opções) separa-os com a indentação da linha onde o marcador
+     abre — a página publicada fica igual à escrita à mão.
   2. Variante:  <!--ap:portes se=a-combinar-->A<!--ap:portes senao-->B<!--/ap:portes-->
      Fica o ramo que a condição escolhe; o outro sai (os marcadores ficam, e
      injectar duas vezes dá o mesmo). Dentro de um ramo pode haver marcadores.
      A da loja no site (<!--ap:loja se=aberta-->…<!--ap:loja senao-->…) escolhe
      entre a loja aberta e em «Brevemente» (data/settings.json, shop.mode).
-  3. Atributo:  <a href="…" data-ap-href="tel">  ou  data-ap-attr="data-map-embed:mapa-embed"
+  3. Atributo:  <a href="…" data-ap-href="tel">  ou  data-ap-attr="data-horario:horario"
      Só esse atributo, dessa tag, é reescrito. Nos wa.me muda só o número: a
      mensagem pré-escrita (?text=…) fica como está.
   4. Meta para o JavaScript:  <meta name="ap:whatsapp" content="…" data-ap-meta />
@@ -47,6 +47,10 @@ não escapa as barras).
 Uso: injetar-conteudo.py <_site> [data/site.json] [data/empresa.json] [data/settings.json]
      injetar-conteudo.py --listas     (as listas fechadas, em JSON)
      injetar-conteudo.py --casos <raiz> <casos.json>   (só para a bateria)
+     injetar-conteudo.py --reservas <raiz> [site.json empresa.json settings.json]
+                     (escreve nas páginas EM BRUTO de <raiz> — no repositório —
+                     o que a publicação lá escreveria, com os dois ramos das
+                     variantes; por omissão, os data/*.json de <raiz>)
 Só a biblioteca-padrão do Python 3.
 """
 import html
@@ -54,6 +58,7 @@ import json
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -62,18 +67,23 @@ from urllib.parse import quote, urlsplit
 # METAS, VARIANTES) — a bateria (test-guardas.mjs) compara-as.
 # ---------------------------------------------------------------------------
 MARCADORES = [
-    'telefone', 'telefone-2', 'telefones', 'whatsapp', 'email', 'nota-chamada',
+    'telefone', 'telefone-2', 'email', 'nota-chamada',
     'morada-rua', 'morada-localidade', 'morada-cp-localidade', 'morada-linha',
     'nif', 'denominacao', 'nome', 'registo',
-    'horario', 'servicos', 'servicos-frase', 'marcas', 'marcas-chip',
-    'topo-sobretitulo', 'topo-titulo', 'topo-frase', 'topo-destaques',
-    'sobre-titulo', 'sobre-texto', 'sobre-pontos', 'contactos-frase', 'rodape-frase',
+    'servicos-frase', 'sobre-titulo', 'contactos-frase', 'rodape-frase',
+    # A aparência C (dez 2026): a capa, os pneus, as marcas, os serviços, Visite-nos e os Contactos.
+    'capa-sobretitulo', 'capa-titulo', 'capa-frase', 'pneus-novos', 'pneus-seminovos', 'marcas-faixa',
+    'servicos-grelha', 'servicos-lista', 'visita-frase', 'visita-factos', 'horario-linhas', 'telefones-linhas',
+    'orcamento-opcoes',
     'portes', 'devolucao', 'custo-devolucao', 'prazo-entrega', 'prazo-maximo',
     'ral', 'facebook', 'loja', 'atualizacao',
 ]
 ATRIBUTOS = [
-    'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto',
-    'facebook', 'mapa-embed', 'mapa-link', 'ral-url', 'livro-reclamacoes',
+    'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'mailto',
+    'facebook', 'ral-url', 'livro-reclamacoes',
+    # A aparência C: «Como chegar» (o mapa do painel) e o horário para o «Aberto agora»; e o
+    # «Como chegar» dos Contactos, ao lado do mapa do OpenStreetMap: o caminho até à loja.
+    'como-chegar', 'horario', 'direcoes',
 ]
 METAS = ['ap:whatsapp', 'ap:telefone']
 # Os marcadores que são variantes, e a condição de cada um. Um marcador de
@@ -87,14 +97,13 @@ VARIANTES = {
 
 E_CONT = 'Contactos e horário'
 E_SERV = 'Serviços'
-E_TEXT = 'Textos da página inicial'
+E_TEXT = 'Textos do site'
 E_EMP = 'Dados da empresa'
 E_PRAZOS = 'Loja online › Prazos e devoluções'
 E_PORTES = 'Loja online › Portes'
 
 DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom']
 NOME_DIA = {'seg': 'Segunda', 'ter': 'Terça', 'qua': 'Quarta', 'qui': 'Quinta', 'sex': 'Sexta', 'sab': 'Sábado', 'dom': 'Domingo'}
-ABREV_DIA = {'seg': 'Seg.', 'ter': 'Ter.', 'qua': 'Qua.', 'qui': 'Qui.', 'sex': 'Sex.', 'sab': 'Sáb.', 'dom': 'Dom.'}
 DIA_SCHEMA = {'seg': 'Monday', 'ter': 'Tuesday', 'qua': 'Wednesday', 'qui': 'Thursday', 'sex': 'Friday', 'sab': 'Saturday', 'dom': 'Sunday'}
 
 # Os desenhos dos serviços, tal e qual estavam no index.html, mais um genérico
@@ -112,6 +121,23 @@ ICONES = {
     # Uma chave de bocas: serve a qualquer serviço de oficina.
     'generico': '<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 015.2-.9l-2.6 2.6.4 2.3 2.3.4 2.6-2.6a4 4 0 01-5.5 5.2L9 21.4a2 2 0 01-2.8-2.8l8.1-8.1a4 4 0 01.4-4.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
 }
+
+# A APARÊNCIA C (dez 2026): os desenhos da interface que os marcadores escrevem,
+# tal e qual os do retrato aprovado (src/c.mjs, UI.whatsapp e UI.certo), e os
+# dos serviços com o tamanho e escondidos dos leitores de ecrã (o nome está ao
+# lado). A mensagem do WhatsApp de cada serviço é a de sempre.
+SVG_WHATSAPP = ('<svg class="i-wa" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" '
+                'd="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.08-.3-.15-1.26-.46-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.21 3.07.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z'
+                'M12.05 21.78h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.89-9.88 2.64 0 5.12 1.03 6.99 2.9a9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.88 9.88z'
+                'm8.41-18.3A11.82 11.82 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.88 11.88 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.89-11.89 0-3.18-1.24-6.16-3.48-8.41z"/></svg>')
+SVG_CERTO = ('<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M5.5 12.5l4 4 9-9.5" '
+             'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+MSG_SERVICO = 'Olá! Gostaria de um orçamento para: '
+
+
+def icone_c(nome):
+    """O desenho de um serviço como a C o usa: 24×24, e escondido dos leitores de ecrã."""
+    return ICONES[nome].replace('<svg viewBox="0 0 24 24">', '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">', 1)
 
 # O QUE É UM ESPAÇO: o mesmo que no JavaScript (String.prototype.trim e \s),
 # porque é com ele que o .github/regras.mjs decide o que está vazio — no painel,
@@ -140,6 +166,9 @@ RE_EMAIL = re.compile('[^' + _ESPACO + '@<>"\',;]+@[^' + _ESPACO + '@<>"\',;]+\\
 RE_CP = re.compile(r'[0-9]{4}-[0-9]{3}')
 RE_NIF = re.compile(r'[0-9]{9}')
 RE_URL = re.compile('https://[^' + _ESPACO + '"\'<>\\\\]+')
+# A referência de um serviço (a regra do regras.mjs): vai para a âncora
+# servicos.html#servico-<id>, que o início e a página Serviços partilham.
+RE_ID_SERVICO = re.compile(r'[a-z0-9][a-z0-9-]{0,39}')
 TOKEN = re.compile(r'<!--\s*(/?)ap:([^\s>]*?)(\s[^>]*?)?\s*-->')
 
 
@@ -173,11 +202,18 @@ def escapar(t):
     return html.escape(t, quote=False)
 
 
-def com_marcas(t):
+def escapar_c(t):
+    """Os marcadores da C escapam também as aspas (um título «Pneus "já"» sai
+    igual no texto, num <option> e num atributo)."""
+    return html.escape(t, quote=True)
+
+
+def com_marcas(t, aspas=False):
     """Escapa e só DEPOIS troca **x** por <strong> e *x* por <em>: um «<» do
     dono nunca chega a ser uma etiqueta. Um * que fique sem par pára (o
-    regras.mjs recusa-o antes, no painel)."""
-    e = escapar(t)
+    regras.mjs recusa-o antes, no painel). Com aspas=True (os marcadores da C)
+    escapa também as aspas."""
+    e = html.escape(t, quote=aspas)
     e = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', e)
     e = re.sub(r'\*(.+?)\*', r'<em>\1</em>', e)
     if '*' in e:
@@ -275,7 +311,7 @@ class Dados:
         self.horario = self._horario(self._obj(site, 'horario', E_CONT, 'O horário'))
         self.nota_horario = self._texto(site['horario'], 'nota', E_CONT, 'A nota do horário', obrigatorio=False)
         self.servicos = self._servicos(site.get('servicos'))
-        t = self._obj(site, 'textos', E_TEXT, 'Os textos da página inicial')
+        t = self._obj(site, 'textos', E_TEXT, 'Os textos do site')
         self.topo = self._obj(t, 'topo', E_TEXT, 'Os textos do topo')
         self.textos = t
         marcas = site.get('marcas')
@@ -367,6 +403,7 @@ class Dados:
         if not isinstance(sv, list) or not 1 <= len(sv) <= 12:
             falha('A lista de serviços tem de ter de 1 a 12 serviços.', E_SERV)
         out = []
+        vistos = set()
         for i, s in enumerate(sv):
             if not isinstance(s, dict):
                 falha(f'O {i + 1}.º serviço não está preenchido.', E_SERV)
@@ -375,7 +412,15 @@ class Dados:
             icone = s.get('icone')
             if icone not in ICONES:
                 falha(f'O serviço «{titulo}» tem um desenho que não existe.', E_SERV)
-            out.append({'titulo': titulo, 'texto': texto, 'icone': icone})
+            # A referência vai para a âncora do serviço (servicos.html#servico-<id>):
+            # a regra do regras.mjs, que a recusa antes, no painel.
+            sid = s.get('id')
+            if not (isinstance(sid, str) and RE_ID_SERVICO.fullmatch(sid)):
+                falha(f'O serviço «{titulo}» tem uma referência interna que não é válida. Apague-o e crie-o outra vez com «+ Novo serviço».', E_SERV)
+            if sid in vistos:
+                falha(f'O serviço «{titulo}» tem a referência «{sid}», que outro serviço já tem. Apague um deles e crie-o outra vez com «+ Novo serviço».', E_SERV)
+            vistos.add(sid)
+            out.append({'id': sid, 'titulo': titulo, 'texto': texto, 'icone': icone})
         return out
 
     # --- valores derivados ---------------------------------------------
@@ -388,14 +433,6 @@ class Dados:
         if d.startswith('00'):
             return '+' + d[2:]
         return '+351' + d if len(d) == 9 else '+' + d
-
-    def whatsapp_legivel(self):
-        """«351935218857» → «935 218 857» (o cartão «WhatsApp» da página)."""
-        d = self.whatsapp
-        if d.startswith('351') and len(d) == 12:
-            n = d[3:]
-            return f'{n[0:3]} {n[3:6]} {n[6:9]}'
-        return '+' + d
 
     def morada_localidade(self):
         c = self.concelho
@@ -526,19 +563,37 @@ def data_da_atualizacao(reserva, mudanca, ficheiro, linha):
 # ---------------------------------------------------------------------------
 # O que cada marcador escreve
 # ---------------------------------------------------------------------------
-def hora(hhmm):
+def hora_c(hhmm):
+    """«09:00» → «9:00» (a C escreve as horas assim)."""
     h, m = hhmm.split(':')
-    return f'{int(h)}h' + ('' if m == '00' else m)
+    return f'{int(h)}:{m}'
 
 
-def linhas_do_horario(d):
-    linhas = []
+def linhas_do_horario_c(d):
+    """O horário da C: [(dias, horas)]. Dias SEGUIDOS com as mesmas horas
+    juntam-se («Segunda e terça» com dois, «Segunda a sexta» com mais); um dia
+    sem horas diz «Fechado» (e aparece); dois períodos «9:00–13:00 e 14:30–19:00»."""
+    out = []
     for dias, iv in d.grupos_do_horario():
-        if not iv:
-            continue   # um dia fechado não aparece
-        rotulo = NOME_DIA[dias[0]] if len(dias) == 1 else f'{ABREV_DIA[dias[0]]} a {ABREV_DIA[dias[-1]]}'
-        linhas.append(f'{rotulo}: ' + ' e '.join(f'{hora(a)} – {hora(f)}' for a, f in iv))
-    return linhas or ['Encerrado']
+        if len(dias) == 1:
+            rotulo = NOME_DIA[dias[0]]
+        else:
+            rotulo = f'{NOME_DIA[dias[0]]} {"e" if len(dias) == 2 else "a"} {NOME_DIA[dias[-1]].lower()}'
+        out.append((rotulo, ' e '.join(f'{hora_c(a)}–{hora_c(f)}' for a, f in iv) if iv else 'Fechado'))
+    return out
+
+
+def capa_caixa_classes(t1, t3):
+    """As classes da caixa do título da capa: «--desce» se a 1.ª linha (em
+    maiúsculas, como a página a mostra) tem o que desce abaixo da linha (Ç, Q,
+    vírgula…), «--acento» se a 3.ª tem acentos por cima (a cedilha não conta).
+    Dão mais espaço à caixa para não tocar nas linhas vizinhas."""
+    classes = ['capa__caixa']
+    if re.search('[ÇQ,;@]', sem_marcas(t1).upper()):
+        classes.append('capa__caixa--desce')
+    if any(0x300 <= ord(c) <= 0x36f and ord(c) != 0x327 for c in unicodedata.normalize('NFD', sem_marcas(t3).upper())):
+        classes.append('capa__caixa--acento')
+    return ' '.join(classes)
 
 
 def gerar(nome, d, indent, ecra_de):
@@ -552,11 +607,6 @@ def gerar(nome, d, indent, ecra_de):
             return escapar(d.telefone)
         if nome == 'telefone-2':
             return escapar(d.telefone2)
-        if nome == 'telefones':
-            tels = [x for x in (d.telefone, d.telefone2) if x]
-            return ''.join(f'<a href="tel:{Dados.internacional(x)}">{escapar(x)}</a>' for x in tels)
-        if nome == 'whatsapp':
-            return escapar(d.whatsapp_legivel())
         if nome == 'email':
             return escapar(d.email)
         if nome == 'nota-chamada':
@@ -584,50 +634,10 @@ def gerar(nome, d, indent, ecra_de):
             if d.conservatoria:
                 partes.append(f'Matriculada na {d.conservatoria}')
             return escapar(' ' + '. '.join(partes) + '.') if partes else ''
-        if nome == 'horario':
-            out = '<strong>' + '<br>'.join(escapar(x) for x in linhas_do_horario(d)) + '</strong>'
-            if d.nota_horario:
-                out += f'<span class="contact__note">{com_marcas(d.nota_horario)}</span>'
-            return out
-        if nome == 'servicos':
-            return sep.join(
-                f'<article class="svc" data-reveal><span class="svc__ic">{ICONES[s["icone"]]}</span>'
-                f'<h3>{com_marcas(s["titulo"])}</h3><p>{com_marcas(s["texto"])}</p></article>'
-                for s in d.servicos)
         if nome == 'servicos-frase':
             return com_marcas(Dados._texto(Dados._obj(t, 'servicos', E_TEXT, 'Serviços › frase'), 'frase', E_TEXT, 'Serviços › frase'))
-        if nome == 'marcas':
-            uma = ''.join(f'<span>{escapar(m)}</span><i>•</i>' for m in d.marcas)
-            return uma + sep + uma if uma else ''   # duas voltas: a faixa corre sem emenda
-        if nome == 'marcas-chip':
-            n = len(d.marcas)
-            return 'Todas as marcas' if n == 0 else ('+1 marca' if n == 1 else f'+{n} marcas')
-        if nome == 'topo-sobretitulo':
-            return com_marcas(Dados._texto(d.topo, 'sobretitulo', E_TEXT, 'Topo › sobretítulo'))
-        if nome == 'topo-titulo':
-            t1, t2, t3 = (com_marcas(Dados._texto(d.topo, k, E_TEXT, f'Topo › título ({k[-1]}.ª linha)')) for k in ('titulo1', 'titulo2', 'titulo3'))
-            return f'<span class="hero__t1">{t1}</span><span class="hl hero__t2">{t2}</span><span class="hero__t3">{t3}</span>'
-        if nome == 'topo-frase':
-            frase = com_marcas(Dados._texto(d.topo, 'frase', E_TEXT, 'Topo › frase'))
-            destaque = Dados._texto(d.topo, 'frase_destaque', E_TEXT, 'Topo › frase em destaque', obrigatorio=False)
-            return frase + (f' <strong>{com_marcas(destaque)}</strong>' if destaque else '')
-        if nome == 'topo-destaques':
-            lista = d.topo.get('destaques')
-            if not isinstance(lista, list) or not all(isinstance(x, str) and aparar(x) for x in lista):
-                falha('Topo › destaques: não estão bem preenchidos.', E_TEXT)
-            return sep.join(f'<li>{com_marcas(aparar(x))}</li>' for x in lista)
         if nome == 'sobre-titulo':
             return com_marcas(Dados._texto(Dados._obj(t, 'sobre', E_TEXT, 'Sobre'), 'titulo', E_TEXT, 'Sobre › título'))
-        if nome == 'sobre-texto':
-            ps = Dados._obj(t, 'sobre', E_TEXT, 'Sobre').get('paragrafos')
-            if not isinstance(ps, list) or not ps or not all(isinstance(x, str) and aparar(x) for x in ps):
-                falha('Sobre › parágrafos: não estão bem preenchidos.', E_TEXT)
-            return sep.join(f'<p>{com_marcas(aparar(x))}</p>' for x in ps)
-        if nome == 'sobre-pontos':
-            ps = Dados._obj(t, 'sobre', E_TEXT, 'Sobre').get('pontos')
-            if not isinstance(ps, list) or not all(isinstance(x, str) and aparar(x) for x in ps):
-                falha('Sobre › pontos: não estão bem preenchidos.', E_TEXT)
-            return sep.join(f'<li><span aria-hidden="true">✓</span> {com_marcas(aparar(x))}</li>' for x in ps)
         if nome == 'contactos-frase':
             return com_marcas(Dados._texto(Dados._obj(t, 'contactos', E_TEXT, 'Contactos › frase'), 'frase', E_TEXT, 'Contactos › frase'))
         if nome == 'rodape-frase':
@@ -651,13 +661,81 @@ def gerar(nome, d, indent, ecra_de):
                 dominio = d.ral_url
             return (f'<strong>{escapar(d.ral_nome)}</strong> (<a href="{html.escape(d.ral_url, quote=True)}" '
                     f'target="_blank" rel="noopener">{escapar(dominio)}</a>)')
+
+        # --- A aparência C (dez 2026). O que cada um escreve é o contrato das
+        # páginas novas (plano da passagem, Tarefa 3); os textos escapam também
+        # as aspas (escapar_c, com_marcas(…, aspas=True)).
+        if nome == 'capa-sobretitulo':
+            # Quebra só entre os grupos separados por «·» («Novos ·» / «Seminovos ·»
+            # / «Preços de revenda»): nunca uma linha a começar num ponto. Em
+            # maiúsculas espaçadas, sem negrito nem itálico.
+            texto = sem_marcas(Dados._texto(d.topo, 'sobretitulo', E_TEXT, 'Topo › sobretítulo'))
+            grupos = [g for g in (aparar(x) for x in texto.split('·')) if g]
+            return ' '.join(f'<span class="sobre__grupo">{escapar_c(g)}{" ·" if i < len(grupos) - 1 else ""}</span>' for i, g in enumerate(grupos))
+        if nome == 'capa-titulo':
+            t1, t2, t3 = (Dados._texto(d.topo, k, E_TEXT, f'Topo › título ({k[-1]}.ª linha)') for k in ('titulo1', 'titulo2', 'titulo3'))
+            return (f'<span class="capa__linha">{com_marcas(t1, aspas=True)}</span> '
+                    f'<span class="{capa_caixa_classes(t1, t3)}">{com_marcas(t2, aspas=True)}</span> '
+                    f'<span class="capa__linha">{com_marcas(t3, aspas=True)}</span>')
+        if nome == 'capa-frase':
+            return com_marcas(Dados._texto(d.topo, 'frase', E_TEXT, 'Topo › frase'), aspas=True)
+        if nome in ('pneus-novos', 'pneus-seminovos'):
+            # Opcionais (os dados de antes não as têm): vazias, a página mostra só o rótulo.
+            k = nome[len('pneus-'):]
+            pneus = t.get('pneus') if isinstance(t.get('pneus'), dict) else {}
+            texto = Dados._texto(pneus, k, E_TEXT, f'Pneus › {k.capitalize()}', obrigatorio=False)
+            return com_marcas(texto, aspas=True) if texto else ''
+        if nome == 'marcas-faixa':
+            # Quatro voltas da mesma lista, para a faixa correr sem se ver a emenda;
+            # só a 1.ª se lê (as outras estão escondidas dos leitores de ecrã).
+            if not d.marcas:
+                return ''
+            itens = ''.join(f'<li>{escapar_c(m)}</li>' for m in d.marcas)
+            escondida = ' aria-hidden="true"'
+            return sep.join(f'<ul class="marcas__lista" role="list"{escondida if i else ""}>{itens}</ul>' for i in range(4))
+        if nome == 'servicos-grelha':
+            return sep.join(f'<li><a href="servicos.html#servico-{s["id"]}">{icone_c(s["icone"])}<span>{com_marcas(s["titulo"], aspas=True)}</span></a></li>'
+                            for s in d.servicos)
+        if nome == 'servicos-lista':
+            return sep.join(
+                f'<li id="servico-{s["id"]}"><a class="servico" href="https://wa.me/{d.whatsapp}?text={quote(MSG_SERVICO + sem_marcas(s["titulo"]), safe="")}" target="_blank" rel="noopener">'
+                f'{icone_c(s["icone"])}<h2 class="servico__nome">{com_marcas(s["titulo"], aspas=True)}</h2><p class="servico__frase">{com_marcas(s["texto"], aspas=True)}</p>'
+                f'<span class="servico__wa">{SVG_WHATSAPP}<span class="so-leitor">Pedir orçamento pelo WhatsApp</span></span></a></li>'
+                for s in d.servicos)
+        if nome == 'visita-frase':
+            ps = Dados._obj(t, 'sobre', E_TEXT, 'Sobre').get('paragrafos')
+            if not isinstance(ps, list) or not ps or not all(isinstance(x, str) and aparar(x) for x in ps):
+                falha('Sobre › parágrafos: não estão bem preenchidos.', E_TEXT)
+            return sep.join(f'<p class="visita__frase">{com_marcas(aparar(x), aspas=True)}</p>' for x in ps)
+        if nome == 'visita-factos':
+            ps = Dados._obj(t, 'sobre', E_TEXT, 'Sobre').get('pontos')
+            if not isinstance(ps, list) or not all(isinstance(x, str) and aparar(x) for x in ps):
+                falha('Sobre › pontos: não estão bem preenchidos.', E_TEXT)
+            return sep.join(f'<li>{SVG_CERTO}<span>{com_marcas(aparar(x), aspas=True)}</span></li>' for x in ps)
+        if nome == 'horario-linhas':
+            out = ('<dl class="horario__linhas">'
+                   + ''.join(f'<div><dt>{escapar_c(a)}</dt><dd>{escapar_c(h)}</dd></div>' for a, h in linhas_do_horario_c(d))
+                   + '</dl>')
+            if d.nota_horario:
+                out += sep + f'<p class="horario__nota">{com_marcas(d.nota_horario, aspas=True)}</p>'
+            return out
+        if nome == 'telefones-linhas':
+            return sep.join(f'<p><a class="contacto__valor" href="tel:{Dados.internacional(x)}">{escapar_c(x)}</a> '
+                            f'<small class="nota-chamada">{escapar_c(d.nota_chamada)}</small></p>'
+                            for x in (d.telefone, d.telefone2) if x)
+        if nome == 'orcamento-opcoes':
+            # «O que precisa?» do pedido de orçamento: os títulos tal como a
+            # mensagem do WhatsApp os vai dizer (sem as marcas de negrito).
+            opcoes = ['Pneus'] + [sem_marcas(s['titulo']) for s in d.servicos] + ['Outro']
+            return sep.join(f'<option>{escapar_c(o)}</option>' for o in opcoes)
     except MarcaSemPar:
         falha('Um texto tem um * sem par (o **negrito** e o *itálico* abrem e fecham).', ecra_de.get(nome, E_TEXT))
     raise Falha(f'O marcador «{nome}» não sabe o que escrever (defeito do injector).')
 
 
 ECRA_DO_MARCADOR = {
-    'servicos': E_SERV, 'horario': E_CONT,
+    'servicos-grelha': E_SERV, 'servicos-lista': E_SERV, 'orcamento-opcoes': E_SERV,
+    'horario-linhas': E_CONT, 'telefones-linhas': E_CONT,
 }
 
 
@@ -673,14 +751,19 @@ def condicao(nome, d):
     raise Falha(f'A variante «{nome}» não tem condição (defeito do injector).')
 
 
-def valor_do_atributo(nome, atual, d, ficheiro, linha):
-    """O valor NOVO do atributo, já pronto a ir para dentro das aspas."""
-    if nome in ('whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico'):
+def valor_do_atributo(nome, atual, d, ficheiro, linha, reservas=False):
+    """O valor NOVO do atributo, já pronto a ir para dentro das aspas. Nas
+    reservas (--reservas), o que depende de um dado que falta (o segundo
+    telefone, o Facebook) fica como está: pode estar no ramo de uma variante
+    que a publicação tira."""
+    if nome in ('whatsapp', 'whatsapp-orcamento'):
         # Só o número muda: a mensagem pré-escrita fica como está escrita.
         m = re.match(r'https://wa\.me/[0-9]+', atual)
         if not m:
             falha_da_pagina(ficheiro, linha, f'o data-ap-href="{nome}" está numa ligação que não é do WhatsApp (https://wa.me/…).')
         return 'https://wa.me/' + d.whatsapp + atual[m.end():]
+    if reservas and ((nome == 'tel-2' and not d.telefone2) or (nome == 'facebook' and not d.facebook)):
+        return atual
     if nome == 'tel':
         v = 'tel:' + Dados.internacional(d.telefone)
     elif nome == 'tel-2':
@@ -693,10 +776,20 @@ def valor_do_atributo(nome, atual, d, ficheiro, linha):
         if not d.facebook:
             falha_da_pagina(ficheiro, linha, 'uma ligação ao Facebook está fora do marcador <!--ap:facebook se=existe-->, e o Facebook está vazio.')
         v = d.facebook
-    elif nome == 'mapa-embed':
-        v = f'https://www.google.com/maps?hl=pt&q={d.pesquisa_do_mapa()}&z=15&output=embed'
-    elif nome == 'mapa-link':
-        v = f'https://www.google.com/maps/search/?api=1&query={d.pesquisa_do_mapa()}'
+    elif nome == 'direcoes':
+        # O «Como chegar» dos Contactos (ao lado do mapa do OpenStreetMap): o
+        # caminho no Google Maps até às coordenadas da loja (Dados da empresa ›
+        # Coordenadas); sem elas, ou fora do mundo, até à morada.
+        destino = f'{d.geo["lat"]},{d.geo["lng"]}' if d.geo else d.pesquisa_do_mapa()
+        v = f'https://www.google.com/maps/dir/?api=1&destination={destino}'
+    elif nome == 'como-chegar':
+        # «Como chegar»: o mapa que o dono pôs no painel; sem ele (ou mal
+        # escrito), a pesquisa pela morada no Google Maps.
+        v = aparar(d.mapa) if d.mapa else f'https://www.google.com/maps/search/?api=1&query={d.pesquisa_do_mapa()}'
+    elif nome == 'horario':
+        # Os períodos de cada dia, para o «Aberto agora» (assets/js/site.js):
+        # {"seg":[["09:00","19:00"]],…,"dom":[]}.
+        v = json.dumps({dia: [[a, f] for a, f in d.horario[dia]] for dia in DIAS}, separators=(',', ':'))
     elif nome == 'ral-url':
         v = d.ral_url
     elif nome == 'livro-reclamacoes':
@@ -761,33 +854,53 @@ def arvore(texto, ficheiro):
     return raiz
 
 
-def trocar_marcadores(texto, d, ficheiro, conta):
-    def regiao(filhos, ini, fim):
+def trocar_marcadores(texto, d, ficheiro, conta, reservas=False, mudou=None):
+    """Os marcadores de texto, de bloco e as variantes. Com reservas=True (o
+    --reservas), as variantes ficam com os DOIS ramos, cada um com os
+    marcadores de dentro refeitos; num ramo que a publicação tiraria, um
+    marcador sem dados (o custo de devolução vazio…) fica como está. A
+    «atualizacao» não mexe. `mudou`, se for uma lista, recebe o nome de cada
+    marcador cujo conteúdo mudou."""
+    def regiao(filhos, ini, fim, vale=True):
         partes, pos = [], ini
         for no in filhos:
             partes.append(texto[pos:no['abre'].start()])
-            partes.append(um(no))
+            partes.append(um(no, vale))
             pos = no['fecho'].end()
         partes.append(texto[pos:fim])
         return ''.join(partes)
 
-    def um(no):
+    def um(no, vale=True):
         a, s, f = no['abre'], no['senao'], no['fecho']
         conta[no['nome']] = conta.get(no['nome'], 0) + 1
         if no['nome'] == 'atualizacao':
+            if reservas:
+                return texto[a.start():f.end()]
             # A data depende da página e do que já lá está (injectar duas vezes dá o mesmo).
             reserva = texto[a.end():f.start()]
             return a.group(0) + escapar(data_da_atualizacao(reserva, d.mudancas.get(ficheiro), ficheiro, no['linha'])) + f.group(0)
         if not no['cond']:
-            return a.group(0) + gerar(no['nome'], d, indentacao(texto, a.start()), ECRA_DO_MARCADOR) + f.group(0)
+            try:
+                novo = gerar(no['nome'], d, indentacao(texto, a.start()), ECRA_DO_MARCADOR)
+            except Falha:
+                if reservas and not vale:
+                    return texto[a.start():f.end()]
+                raise
+            if mudou is not None and novo != texto[a.end():f.start()]:
+                mudou.append(no['nome'])
+            return a.group(0) + novo + f.group(0)
         sim = condicao(no['nome'], d)
         fim_se = s.start() if s else f.start()
         filhos_se = [x for x in no['filhos'] if x['abre'].start() < fim_se]
-        ramo_se = regiao(filhos_se, a.end(), fim_se) if sim else ''
+        filhos_senao = [x for x in no['filhos'] if s and x['abre'].start() > s.start()]
+        if reservas:
+            ramo_se = regiao(filhos_se, a.end(), fim_se, vale and sim)
+            ramo_senao = regiao(filhos_senao, s.end(), f.start(), vale and not sim) if s else ''
+        else:
+            ramo_se = regiao(filhos_se, a.end(), fim_se) if sim else ''
+            ramo_senao = '' if (sim or not s) else regiao(filhos_senao, s.end(), f.start())
         if not s:
             return a.group(0) + ramo_se + f.group(0)
-        filhos_senao = [x for x in no['filhos'] if x['abre'].start() > s.start()]
-        ramo_senao = '' if sim else regiao(filhos_senao, s.end(), f.start())
         return a.group(0) + ramo_se + s.group(0) + ramo_senao + f.group(0)
 
     raiz = arvore(texto, ficheiro)
@@ -816,28 +929,33 @@ def trocar_valor(tag, atributo, calcular, ficheiro, linha):
     return tag[:ini] + calcular(atual) + tag[fim:]
 
 
-def trocar_atributos(texto, d, ficheiro, conta):
+def trocar_atributos(texto, d, ficheiro, conta, reservas=False, mudou=None):
     def troca(m):
-        tag = m.group(0)
+        tag = antes = m.group(0)
         linha = linha_de(texto, m.start())
         a = atributos_da_tag(tag)
+        nomes = []
         if 'data-ap-href' in a:
             nome = a['data-ap-href']
             if nome not in ATRIBUTOS:
                 falha_da_pagina(ficheiro, linha, f'data-ap-href="{nome}" não existe.')
-            tag = trocar_valor(tag, 'href', lambda atual: valor_do_atributo(nome, atual, d, ficheiro, linha), ficheiro, linha)
+            tag = trocar_valor(tag, 'href', lambda atual: valor_do_atributo(nome, atual, d, ficheiro, linha, reservas), ficheiro, linha)
             conta['@' + nome] = conta.get('@' + nome, 0) + 1
+            nomes.append('@' + nome)
         if 'data-ap-attr' in a:
             alvo, _, nome = a['data-ap-attr'].partition(':')
             if not alvo or nome not in ATRIBUTOS:
                 falha_da_pagina(ficheiro, linha, f'data-ap-attr="{a["data-ap-attr"]}" não existe.')
-            tag = trocar_valor(tag, alvo, lambda atual: valor_do_atributo(nome, atual, d, ficheiro, linha), ficheiro, linha)
+            tag = trocar_valor(tag, alvo, lambda atual: valor_do_atributo(nome, atual, d, ficheiro, linha, reservas), ficheiro, linha)
             conta['@' + nome] = conta.get('@' + nome, 0) + 1
+            nomes.append('@' + nome)
+        if mudou is not None and tag != antes:
+            mudou.extend(nomes)
         return tag
     return re.sub(r'<[a-zA-Z][^>]*\bdata-ap-(?:href|attr)\s*=[^>]*>', troca, texto)
 
 
-def trocar_metas(texto, d, ficheiro, conta):
+def trocar_metas(texto, d, ficheiro, conta, mudou=None):
     valores = {'ap:whatsapp': d.whatsapp, 'ap:telefone': d.telefone}
 
     def troca(m):
@@ -848,6 +966,8 @@ def trocar_metas(texto, d, ficheiro, conta):
             falha_da_pagina(ficheiro, linha, f'a meta «{nome}» não existe.')
         tag = trocar_valor(tag, 'content', lambda _atual: html.escape(valores[nome], quote=True), ficheiro, linha)
         conta['meta ' + nome] = conta.get('meta ' + nome, 0) + 1
+        if mudou is not None and tag != m.group(0):
+            mudou.append('meta ' + nome)
         return tag
     return re.sub(r'<meta\b[^>]*\bdata-ap-meta\b[^>]*>', troca, texto)
 
@@ -954,6 +1074,83 @@ def injetar_pagina(antes, d, rel, conta=None):
     return depois
 
 
+# ---------------------------------------------------------------------------
+# As reservas das páginas (--reservas)
+# ---------------------------------------------------------------------------
+# O que está escrito entre os marcadores de uma página em bruto (a «reserva»)
+# tem de ser o que a publicação lá escreve com os dados do repositório: é o que
+# o browser mostra a quem abrir o ficheiro, e o que as baterias comparam. Uma
+# página nova (ou um marcador novo) escreve-se com um «x» lá dentro e o
+# --reservas preenche-a. Nas variantes ficam os DOIS ramos (a página em bruto
+# guarda-os; a publicação é que tira um); a «atualizacao» e o JSON-LD não mexem.
+FORA_DAS_PAGINAS = {'.git', '.github', '_site', '_source', 'worker', 'node_modules', '.wrangler'}   # = paginasHtml (guardas.mjs)
+
+
+def paginas_de(raiz):
+    """Os *.html de <raiz>, pelo filtro do paginasHtml do .github/guardas.mjs."""
+    raiz = Path(raiz)
+    out = []
+
+    def andar(pasta):
+        for p in pasta.iterdir():
+            if p.name in FORA_DAS_PAGINAS or p.is_symlink():
+                continue
+            if p.is_dir():
+                andar(p)
+            elif p.is_file() and p.name.endswith('.html'):
+                out.append(p)
+    andar(raiz)
+    return sorted(out, key=lambda p: p.relative_to(raiz).as_posix())
+
+
+def reservas_da_pagina(texto, d, rel):
+    """(a página com as reservas refeitas, [o que mudou: marcadores, @atributos, metas])."""
+    mudou = []
+    t = trocar_marcadores(texto, d, rel, {}, reservas=True, mudou=mudou)
+    t = trocar_atributos(t, d, rel, {}, reservas=True, mudou=mudou)
+    t = trocar_metas(t, d, rel, {}, mudou=mudou)
+    arvore(t, rel)
+    return t, mudou
+
+
+def escrever_reservas(raiz, caminhos=None):
+    """--reservas <raiz> [site.json empresa.json settings.json] (por omissão, os
+    data/*.json de <raiz>): reescreve no sítio as páginas de <raiz> que mudam,
+    só depois de todas passarem, e diz o que mudou em cada uma. Correr outra vez
+    não muda nada."""
+    raiz = Path(raiz)
+    caminhos = list(caminhos or []) or [str(raiz / 'data' / f) for f in ('site.json', 'empresa.json', 'settings.json')]
+    try:
+        d = Dados(ler_json(caminhos[0], E_CONT), ler_json(caminhos[1], E_EMP), ler_json(caminhos[2], 'Loja online'))
+        paginas = paginas_de(raiz)
+        if not paginas:
+            falha(f'Não há páginas em {raiz}/.')
+        novas = []
+        for p in paginas:
+            rel = p.relative_to(raiz).as_posix()
+            antes = p.read_text(encoding='utf-8')
+            depois, mudou = reservas_da_pagina(antes, d, rel)
+            if reservas_da_pagina(depois, d, rel)[0] != depois:
+                raise Falha(f'{rel}: refazer as reservas outra vez muda a página (defeito do injector).')
+            try:
+                depois.encode('utf-8')
+            except UnicodeEncodeError:
+                raise Falha(f'{rel}: um texto tem um carácter partido (metade de um emoji ou de um símbolo), que não se consegue escrever.')
+            novas.append((rel, p, antes, depois, mudou))
+        n = 0
+        for rel, p, antes, depois, mudou in novas:
+            if depois != antes:
+                p.write_text(depois, encoding='utf-8')
+                n += 1
+                print(f'    {rel}: {", ".join(sorted(set(mudou)))}')
+        print(f'    reservas: {n} de {len(novas)} páginas mudaram' if n else f'    reservas: nada a mudar nas {len(novas)} páginas')
+    except Falha as e:
+        print(anotacao_de_erro(e, e.ecra), flush=True)
+        print(f'ERRO: {e}', file=sys.stderr)
+        return 1
+    return 0
+
+
 def conferir_casos(raiz, ficheiro):
     """Só para a bateria: {paginas: [rel], casos: [{site, empresa, settings}]}
     → para cada caso, null se publicava, ou a mensagem com que parava. O
@@ -1004,6 +1201,11 @@ def main(args):
         return 0
     if args[:1] == ['--casos'] and len(args) == 3:
         return conferir_casos(args[1], args[2])
+    if args[:1] == ['--reservas'] and len(args) in (2, 5):
+        return escrever_reservas(args[1], args[2:5])
+    if args[:1] == ['--reservas']:
+        print('uso: injetar-conteudo.py --reservas <raiz> [site.json empresa.json settings.json]', file=sys.stderr)
+        return 2
     if not args:
         print(__doc__.strip().split('\n\n')[-2], file=sys.stderr)
         return 2
