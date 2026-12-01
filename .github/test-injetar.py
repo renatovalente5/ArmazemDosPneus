@@ -278,7 +278,7 @@ certo(injetar('<a href="x" data-ap-href="como-chegar">', dados(empresa=sem_mapa)
       '   sem mapa (ou mal escrito): a pesquisa pela morada, com o & escapado')
 # «Como chegar» dos Contactos (o mapa do OpenStreetMap, 1 dez 2026): o caminho no Google Maps até à loja.
 certo(injetar('<a href="x" data-ap-href="direcoes">') == '<a href="https://www.google.com/maps/dir/?api=1&amp;destination=40.8992781,-8.6205027" data-ap-href="direcoes">',
-      'direcoes: o caminho no Google Maps até às coordenadas da loja (Dados da empresa › Coordenadas)', injetar('<a href="x" data-ap-href="direcoes">'))
+      'direcoes: o caminho no Google Maps até às coordenadas da loja (Contactos e empresa › Mapa)', injetar('<a href="x" data-ap-href="direcoes">'))
 for porque, e_mau in (('sem coordenadas', lambda e: e.pop('geo')), ('coordenadas fora do mundo', lambda e: e.update(geo={'lat': 140, 'lng': 1}))):
     e7 = copy.deepcopy(EMPRESA); e_mau(e7)
     certo(injetar('<a href="x" data-ap-href="direcoes">', dados(empresa=e7)) == '<a href="https://www.google.com/maps/dir/?api=1&amp;destination=Travessa%20do%20Navega%20436%20F%2C%203885-183%20Arada%2C%20Ovar" data-ap-href="direcoes">',
@@ -551,7 +551,7 @@ certo('nunca mais de <span id="recap-max">30 dias</span>.' in co0 and '<span id=
 emp_feira = copy.deepcopy(EMPRESA)
 emp_feira['morada'].update(rua='Rua da Feira, 10', cp='4520-200', localidade='Santa Maria da Feira', concelho='Santa Maria da Feira')
 emp_feira['ral'] = {'nome': 'CICAP — Centro de Informação de Consumo e Arbitragem do Porto', 'url': 'https://www.cicap.pt'}
-# O texto dos Termos (o <article>): a frase do rodapé é um texto do painel (Textos do site › Rodapé), não da morada.
+# O texto dos Termos (o <article>): a frase do rodapé é um texto do painel (Contactos e empresa › Rodapé), não da morada.
 termos_feira = re.search(r'<article\b.*?</article>', visivel(I.injetar_html(HTML['legal/termos.html'], dados(empresa=emp_feira), 'legal/termos.html')), re.S).group(0)
 certo('Ovar' not in termos_feira and 'CICAP' in termos_feira and '4520-200 Santa Maria da Feira' in termos_feira,
       'Termos: a sede muda para Santa Maria da Feira e a RAL para o CICAP — nenhum «Ovar» escrito à mão fica a justificar a entidade',
@@ -682,27 +682,28 @@ S = lambda f: (lambda s: (f(s), s)[1])(copy.deepcopy(SITE))
 Emp = lambda f: (lambda e: (f(e), e)[1])(copy.deepcopy(EMPRESA))
 Set = lambda f: (lambda s: (f(s), s)[1])(copy.deepcopy(SETTINGS))
 FALHAS_DADOS = [
-    ('sem telefone', dict(site=S(lambda s: s['contactos'].pop('telefone'))), 'Contactos e horário'),
-    ('telefone com letras', dict(site=S(lambda s: s['contactos'].update(telefone='93x 218 857'))), 'Contactos e horário'),
-    ('WhatsApp com +', dict(site=S(lambda s: s['contactos'].update(whatsapp='+351935218857'))), 'Contactos e horário'),
-    ('WhatsApp sem o 351 (o wa.me lia +91, a Índia)', dict(site=S(lambda s: s['contactos'].update(whatsapp='912345678'))), 'Contactos e horário'),
-    ('WhatsApp com 00351', dict(site=S(lambda s: s['contactos'].update(whatsapp='00351912345678'))), 'Contactos e horário'),
-    ('email sem @', dict(site=S(lambda s: s['contactos'].update(email='loja'))), 'Contactos e horário'),
-    ('Facebook sem https', dict(site=S(lambda s: s['contactos'].update(facebook='http://facebook.com/x'))), 'Contactos e horário'),
-    ('sem a nota da chamada', dict(site=S(lambda s: s['contactos'].update(nota_chamada=''))), 'Contactos e horário'),
-    ('hora 9:00', dict(site=S(lambda s: s['horario']['dias'].update(seg=[{'abre': '9:00', 'fecha': '19:00'}]))), 'Contactos e horário'),
-    ('abre depois de fechar', dict(site=S(lambda s: s['horario']['dias'].update(seg=[{'abre': '19:00', 'fecha': '09:00'}]))), 'Contactos e horário'),
-    ('períodos sobrepostos', dict(site=S(lambda s: s['horario']['dias'].update(seg=iv(('09:00', '14:00'), ('13:00', '19:00'))))), 'Contactos e horário'),
-    ('um dia em falta', dict(site=S(lambda s: s['horario']['dias'].pop('qua'))), 'Contactos e horário'),
+    ('sem telefone', dict(site=S(lambda s: s['contactos'].pop('telefone'))), 'Contactos e empresa › Telefones e WhatsApp'),
+    ('telefone com letras', dict(site=S(lambda s: s['contactos'].update(telefone='93x 218 857'))), 'Contactos e empresa › Telefones e WhatsApp'),
+    ('WhatsApp com +', dict(site=S(lambda s: s['contactos'].update(whatsapp='+351935218857'))), 'Contactos e empresa › Telefones e WhatsApp'),
+    ('WhatsApp sem o 351 (o wa.me lia +91, a Índia)', dict(site=S(lambda s: s['contactos'].update(whatsapp='912345678'))), 'Contactos e empresa › Telefones e WhatsApp'),
+    ('WhatsApp com 00351', dict(site=S(lambda s: s['contactos'].update(whatsapp='00351912345678'))), 'Contactos e empresa › Telefones e WhatsApp'),
+    ('email sem @', dict(site=S(lambda s: s['contactos'].update(email='loja'))), 'Contactos e empresa › Email e redes'),
+    ('Facebook sem https', dict(site=S(lambda s: s['contactos'].update(facebook='http://facebook.com/x'))), 'Contactos e empresa › Email e redes'),
+    ('sem a nota da chamada', dict(site=S(lambda s: s['contactos'].update(nota_chamada=''))), 'Contactos e empresa › Telefones e WhatsApp'),
+    ('hora 9:00', dict(site=S(lambda s: s['horario']['dias'].update(seg=[{'abre': '9:00', 'fecha': '19:00'}]))), 'Contactos e empresa › Horário'),
+    ('abre depois de fechar', dict(site=S(lambda s: s['horario']['dias'].update(seg=[{'abre': '19:00', 'fecha': '09:00'}]))), 'Contactos e empresa › Horário'),
+    ('períodos sobrepostos', dict(site=S(lambda s: s['horario']['dias'].update(seg=iv(('09:00', '14:00'), ('13:00', '19:00'))))), 'Contactos e empresa › Horário'),
+    ('um dia em falta', dict(site=S(lambda s: s['horario']['dias'].pop('qua'))), 'Contactos e empresa › Horário'),
     ('serviço com um desenho que não existe', dict(site=S(lambda s: s['servicos'][0].update(icone='foguete'))), 'Serviços'),
     ('nenhum serviço', dict(site=S(lambda s: s.update(servicos=[]))), 'Serviços'),
-    ('sem o título do topo', dict(site=S(lambda s: s['textos']['topo'].pop('titulo2'))), 'Textos do site'),
-    ('marcas com um nome vazio', dict(site=S(lambda s: s['marcas'].append(' '))), 'Textos do site'),
-    ('NIF com 8 algarismos', dict(empresa=Emp(lambda e: e.update(nif='51632495'))), 'Dados da empresa'),
-    ('código postal sem hífen', dict(empresa=Emp(lambda e: e['morada'].update(cp='3885183'))), 'Dados da empresa'),
-    ('sem rua', dict(empresa=Emp(lambda e: e['morada'].pop('rua'))), 'Dados da empresa'),
-    ('RAL sem https', dict(empresa=Emp(lambda e: e['ral'].update(url='www.cniacc.pt'))), 'Dados da empresa'),
-    ('capital social negativo', dict(empresa=Emp(lambda e: e.update(capital_social=-1))), 'Dados da empresa'),
+    ('sem o título do topo', dict(site=S(lambda s: s['textos']['topo'].pop('titulo2'))), 'Página inicial › Capa'),
+    ('marcas com um nome vazio', dict(site=S(lambda s: s['marcas'].append(' '))), 'Página inicial › Marcas'),
+    ('sem a frase do rodapé', dict(site=S(lambda s: s['textos']['rodape'].update(frase=''))), 'Contactos e empresa › Rodapé'),
+    ('NIF com 8 algarismos', dict(empresa=Emp(lambda e: e.update(nif='51632495'))), 'Contactos e empresa › A empresa'),
+    ('código postal sem hífen', dict(empresa=Emp(lambda e: e['morada'].update(cp='3885183'))), 'Contactos e empresa › Morada'),
+    ('sem rua', dict(empresa=Emp(lambda e: e['morada'].pop('rua'))), 'Contactos e empresa › Morada'),
+    ('RAL sem https', dict(empresa=Emp(lambda e: e['ral'].update(url='www.cniacc.pt'))), 'Contactos e empresa › Reclamações'),
+    ('capital social negativo', dict(empresa=Emp(lambda e: e.update(capital_social=-1))), 'Contactos e empresa › A empresa'),
     ('prazo máximo de 31 dias', dict(settings=Set(lambda s: s['delivery'].update(max_days=31))), 'Loja online › Prazos e devoluções'),
     ('estimativa ao contrário', dict(settings=Set(lambda s: s['delivery'].update(estimate_min_days=9))), 'Loja online › Prazos e devoluções'),
     ('custo de devolução como texto', dict(settings=Set(lambda s: s['returns'].update(return_cost_eur='5'))), 'Loja online › Prazos e devoluções'),
@@ -712,7 +713,7 @@ for desc, kw, ecra in FALHAS_DADOS:
     certo(msg is not None and f'«{ecra}»' in msg, f'{desc} → pára, e diz «{ecra}»', msg or 'não parou')
 negrito = copy.deepcopy(SITE); negrito['textos']['sobre']['paragrafos'][0] = 'No **Armazém dos Pneus encontra'
 msg = falha_de(lambda: injetar('<!--ap:visita-frase-->x<!--/ap:visita-frase-->', dados(site=negrito)))
-certo(msg is not None and '*' in msg and '«Textos do site»' in msg, 'um ** sem par pára, e diz onde', msg or 'não parou')
+certo(msg is not None and '*' in msg and '«Página inicial › Visite-nos»' in msg, 'um ** sem par pára, e diz onde (a gaveta do painel onde se corrige)', msg or 'não parou')
 FALHAS_PAGINA = [
     ('marcador desconhecido', '<!--ap:telefonee-->x<!--/ap:telefonee-->', 'não existe'),
     ('aberto sem fecho', '<p><!--ap:telefone-->x</p>', 'abre e não fecha'),
@@ -854,11 +855,11 @@ with tempfile.TemporaryDirectory() as tmp:
     mau = copy.deepcopy(SITE); del mau['contactos']['email']
     (t / 'mau.json').write_text(json.dumps(mau), encoding='utf-8')
     r3 = subprocess.run([py, script, str(t / 'site'), str(t / 'mau.json'), str(RAIZ / 'data/empresa.json'), str(RAIZ / 'data/settings.json')], capture_output=True, text=True)
-    certo(r3.returncode == 1 and 'ERRO' in r3.stderr and '«Contactos e horário»' in r3.stderr, 'um dado em falta: sai com 1 e diz o ecrã do painel', r3.stderr.strip())
+    certo(r3.returncode == 1 and 'ERRO' in r3.stderr and '«Contactos e empresa › Email e redes»' in r3.stderr, 'um dado em falta: sai com 1 e diz a gaveta do painel', r3.stderr.strip())
     # Achado L8-03: a mensagem só ficava no registo; o painel lê as anotações.
     anot = [l for l in r3.stdout.split('\n') if l.startswith('::error ')]
-    certo(len(anot) == 1 and anot[0].startswith('::error title=Contactos e horário::') and 'email da loja' in anot[0]
-          and '«Contactos e horário»' in anot[0], '   e escreve-a como anotação ::error, com o ecrã no título (é o que o painel e a issue mostram)', r3.stdout[-300:])
+    certo(len(anot) == 1 and anot[0].startswith('::error title=Contactos e empresa › Email e redes::') and 'email da loja' in anot[0]
+          and '«Contactos e empresa › Email e redes»' in anot[0], '   e escreve-a como anotação ::error, com o ecrã no título (é o que o painel e a issue mostram)', r3.stdout[-300:])
     certo(all((t / 'site' / rel).read_text(encoding='utf-8') == primeira[rel] for rel in HTML), '   e não escreveu nenhuma página')
     (t / 'site' / 'partida.html').write_text('<p><!--ap:telefone-->x</p>', encoding='utf-8')
     r4 = subprocess.run([py, script, str(t / 'site'), str(RAIZ / 'data/site.json'), str(RAIZ / 'data/empresa.json'), str(RAIZ / 'data/settings.json')], capture_output=True, text=True)
@@ -976,8 +977,9 @@ if Image is not None:
         (t / 'content.json').write_text(json.dumps({'sobre': {'image': '/assets/uploads/estragada.jpg'}, 'capa': {'fotos': [{'image': '/assets/uploads/direita.jpg'}]}}), encoding='utf-8')
         r = subprocess.run([sys.executable, str(RAIZ / '.github' / 'injetar-imagens.py'), str(t), str(t / 'content.json')], capture_output=True, text=True)
         certo(r.returncode == 1 and 'Traceback' not in r.stderr and 'ERRO: A fotografia de «Visite-nos»' in r.stderr
-              and '::error title=Fotografias do site::A fotografia de «Visite-nos» (assets/uploads/estragada.jpg) não se consegue abrir' in r.stdout,
-              'uma fotografia estragada: pára sem rebentar, e diz em «Fotografias do site» qual (::error)', (r.stdout + r.stderr)[-400:])
+              and '::error title=Página inicial › Visite-nos::A fotografia de «Visite-nos» (assets/uploads/estragada.jpg) não se consegue abrir' in r.stdout
+              and 'Escolha outra no painel, em «Página inicial › Visite-nos».' in r.stderr,
+              'uma fotografia estragada: pára sem rebentar, e diz qual e a gaveta do painel onde se troca, «Página inicial › Visite-nos» (::error)', (r.stdout + r.stderr)[-400:])
 
 # =============================================================================
 secao('A3 — as filas e as fotografias soltas da aparência C, em qualquer página')
@@ -1087,30 +1089,33 @@ if Image is not None:
         certo(r3.returncode == 0 and [s for s, *_ in serv] == [capa[0][0], capa[2][0], capa[4][0]] and [x[3] for x in serv] == ['Fotografia da oficina do Armazém dos Pneus'] * 3,
               '   a mesma fotografia, ao mesmo lado, em duas filas: o mesmo ficheiro (e a frase de cada lugar)', serv)
 
-        # As paragens: cada uma com o lugar na mensagem, como ::error para o painel.
-        def para(desc, content, pagina=RESERVA, re_msg=''):
+        # As paragens: cada uma com o lugar na mensagem, como ::error para o painel, com o título na
+        # gaveta do painel onde o lugar se edita (as da página, sem lugar, na «Página inicial»).
+        def para(desc, content, pagina=RESERVA, re_msg='', ecra='Página inicial'):
             (t / 'index.html').write_text(pagina, encoding='utf-8')
             r = correr_imagens(t, content)
-            ok = r.returncode == 1 and 'Traceback' not in r.stderr and re.search(r'^::error title=Fotografias do site::.*' + re_msg, r.stdout, re.M) is not None and f'ERRO: ' in r.stderr
+            ok = r.returncode == 1 and 'Traceback' not in r.stderr and re.search(r'^::error title=' + re.escape(ecra) + r'::.*' + re_msg, r.stdout, re.M) is not None and f'ERRO: ' in r.stderr
             certo(ok, desc, (r.stdout + r.stderr)[-300:])
         para('data-img="nao-existe" → pára', CONTEUDO, RESERVA.replace('data-img="pneus-novos"', 'data-img="nao-existe"'), r'data-img="nao-existe" não é um lugar')
         para('data-img-lista="nao-existe" → pára', CONTEUDO, RESERVA.replace('data-img-lista="servicos"', 'data-img-lista="nao-existe"'), r'data-img-lista="nao-existe" não é uma fila')
         para('uma fila no data-img de uma solta → pára', CONTEUDO, RESERVA.replace('data-img="pneus-novos"', 'data-img="capa"'), r'data-img="capa" não é um lugar')
         para('uma fila sem </ul> → pára', CONTEUDO, RESERVA.replace('</li>\n</ul>', '</li>\n'), r'não fecha com </ul>')
         para('uma fila sem fotografias de reserva → pára', CONTEUDO, RESERVA.replace('\n  <li><img src="assets/uploads/fotos/r1.jpg" width="1400" height="1050" alt="S1"></li>\n  <li><img src="assets/uploads/fotos/r2.jpg" width="1400" height="1050" alt="S2"></li>', ''), r'não tem fotografias de reserva')
-        para('fila vazia no content.json → pára', {**CONTEUDO, 'capa': {'fotos': []}}, re_msg=r'As fotografias da capa: a fila está vazia')
-        para('uma fila que não é lista → pára', {**CONTEUDO, 'capa': {'fotos': 'x'}}, re_msg=r'não têm a forma certa')
+        para('fila vazia no content.json → pára', {**CONTEUDO, 'capa': {'fotos': []}}, re_msg=r'As fotografias da capa: a fila está vazia.*«Página inicial › Capa»', ecra='Página inicial › Capa')
+        para('uma fila que não é lista → pára', {**CONTEUDO, 'capa': {'fotos': 'x'}}, re_msg=r'não têm a forma certa', ecra='Página inicial › Capa')
         para('uma fotografia da fila que não existe → pára, e diz qual', {**CONTEUDO, 'capa': {'fotos': [{'image': c0}, {'image': '/assets/uploads/nao-existe.jpg'}, {'image': c1}]}},
-             re_msg=r'A fotografia n\.º 2 da capa \(assets/uploads/nao-existe\.jpg\) não existe')
+             re_msg=r'A fotografia n\.º 2 da capa \(assets/uploads/nao-existe\.jpg\) não existe', ecra='Página inicial › Capa')
+        para('uma fotografia da fila da página Serviços que não existe → pára, na gaveta dela', {**CONTEUDO, 'servicos': {'fotos': [{'image': c0}, {'image': '/assets/uploads/nao-existe.jpg'}, {'image': c1}]}},
+             re_msg=r'«Serviços › Frase e fotografias»', ecra='Serviços › Frase e fotografias')
         (t / 'assets' / 'uploads' / 'estragada.jpg').write_bytes(b'isto nao e um jpeg')
         para('uma fotografia da fila que não se abre → pára, e diz qual', {**CONTEUDO, 'capa': {'fotos': [{'image': c0}, {'image': c1}, {'image': '/assets/uploads/estragada.jpg'}]}},
-             re_msg=r'A fotografia n\.º 3 da capa \(assets/uploads/estragada\.jpg\) não se consegue abrir')
+             re_msg=r'A fotografia n\.º 3 da capa \(assets/uploads/estragada\.jpg\) não se consegue abrir', ecra='Página inicial › Capa')
         para('uma solta que não se abre → pára, e diz qual', {**CONTEUDO, 'sobre': {'image': '/assets/uploads/estragada.jpg'}},
-             re_msg=r'A fotografia de «Visite-nos» \(assets/uploads/estragada\.jpg\) não se consegue abrir')
-        para('um item da fila sem fotografia → pára', {**CONTEUDO, 'capa': {'fotos': [{'image': c0}, {'alt': 'x'}, {'image': c1}]}}, re_msg=r'Falta a fotografia n\.º 2 da capa')
-        para('sem o «sobre» (obrigatório) → pára', {k: v for k, v in CONTEUDO.items() if k != 'sobre'}, re_msg=r'Falta a fotografia de «Visite-nos»')
+             re_msg=r'A fotografia de «Visite-nos» \(assets/uploads/estragada\.jpg\) não se consegue abrir', ecra='Página inicial › Visite-nos')
+        para('um item da fila sem fotografia → pára', {**CONTEUDO, 'capa': {'fotos': [{'image': c0}, {'alt': 'x'}, {'image': c1}]}}, re_msg=r'Falta a fotografia n\.º 2 da capa', ecra='Página inicial › Capa')
+        para('sem o «sobre» (obrigatório) → pára', {k: v for k, v in CONTEUDO.items() if k != 'sobre'}, re_msg=r'Falta a fotografia de «Visite-nos»', ecra='Página inicial › Visite-nos')
         para('uma página com data-img="hero" (já não é um lugar) → pára', CONTEUDO, RESERVA + '<img data-img="hero" src="assets/uploads/fotos/r1.jpg">', re_msg=r'data-img="hero" não é um lugar')
-        para('uma fotografia fora da _site («..») → pára', {**CONTEUDO, 'pneus': {'novos': {'image': '/assets/uploads/../../../etc/hosts'}}}, re_msg=r'não existe')
+        para('uma fotografia fora da _site («..») → pára', {**CONTEUDO, 'pneus': {'novos': {'image': '/assets/uploads/../../../etc/hosts'}}}, re_msg=r'não existe', ecra='Página inicial › Pneus')
         (t / 'index.html').write_text(RESERVA, encoding='utf-8')
         r5 = correr_imagens(t, {**CONTEUDO, 'hero': {'image': '/assets/uploads/nao-existe.png'}})
         certo(r5.returncode == 0 and 'verificado ✓' in r5.stdout, 'FR5: um «hero» de um painel antigo, mesmo a apontar para uma fotografia que não existe, não pára a publicação', (r5.stdout + r5.stderr)[-300:])

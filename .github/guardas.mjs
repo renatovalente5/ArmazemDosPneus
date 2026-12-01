@@ -243,11 +243,13 @@ export function avisosDaIdentificacao(dados) {
     nome: denominacao, formaJuridica, nif: textoDe(e.nif), morada, email: textoDe(c.email), telefone: textoDe(c.telefone),
     sociedade: { sede: morada, conservatoria: textoDe(e.conservatoria), matricula: textoDe(e.nif), capital: e.capital_social },
   }, { modo: 'avisar' });
+  /* A gaveta do painel onde se corrige (o ecrã «Contactos e empresa», desde 1 dez 2026). */
+  const GAVETA = { email: 'Email e redes', telefone: 'Telefones e WhatsApp', 'sociedade.sede': 'Morada' };
   return r.problemas.map((x) => {
     const contactos = x.campo === 'email' || x.campo === 'telefone';
     return {
       classe: 'avisa', chave: `legal:identificacao:${x.campo}`, ficheiro: contactos ? FICHEIROS.site : FICHEIROS.empresa,
-      ecra: contactos ? 'Contactos' : 'Dados da empresa', campo: x.campo,
+      ecra: `Contactos e empresa › ${GAVETA[x.campo] ?? 'A empresa'}`, campo: x.campo,
       mensagem: `Identificação do vendedor: ${x.mensagem.replace(/\s*\(corrige em[^)]*\)$/, '')}.`,
     };
   });

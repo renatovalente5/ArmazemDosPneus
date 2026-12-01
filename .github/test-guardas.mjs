@@ -1076,9 +1076,9 @@ try {
        escolher, e diz os mesmos nomes (o «hero» de antes saiu). */
     const ri = spawnSync(PY, [join(RAIZ, '.github', 'injetar-imagens.py'), '--listas'], { encoding: 'utf8' });
     let LI = null; try { LI = JSON.parse(ri.stdout).lugares; } catch { /* fica null */ }
-    const deLa = (LI || []).map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome]);
-    const daqui = R.FOTOS_DO_SITE.map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome]);
-    certo(ri.status === 0 && JSON.stringify(deLa) === JSON.stringify(daqui), 'as listas das fotografias são as mesmas no injetar-imagens.py e nas regras (chave, caminho, fila ou solta, e o nome)', `${JSON.stringify(deLa)} / ${JSON.stringify(daqui)} ${ri.stderr}`);
+    const deLa = (LI || []).map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome, l.ecra]);
+    const daqui = R.FOTOS_DO_SITE.map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome, l.ecra]);
+    certo(ri.status === 0 && JSON.stringify(deLa) === JSON.stringify(daqui), 'as listas das fotografias são as mesmas no injetar-imagens.py e nas regras (chave, caminho, fila ou solta, o nome e a gaveta do painel)', `${JSON.stringify(deLa)} / ${JSON.stringify(daqui)} ${ri.stderr}`);
     certo(Array.isArray(LI) && LI.every((l) => !l.legado && l.chave !== 'hero') && LI.every((l) => l.lado === (l.lista ? 1000 : 1400)),
       '   e nenhum de antes (o «hero» saiu); as filas reduzem a 1000 px, as soltas a 1400', JSON.stringify(LI));
     /* As de reserva: as 22 fotografias verdadeiras do retrato da C, copiadas tal
@@ -2138,7 +2138,7 @@ esac
       const ficheiroPrep = join(rt2, 'preparar.txt');
       const textoPrep = existsSync(ficheiroPrep) ? readFileSync(ficheiroPrep, 'utf8') : '';
       certo(conf.status === 0 && prepara.status !== 0, 'uma fotografia estragada: a guarda passa e o «Preparar…» pára (o pipe não esconde a falha)', `${conf.status}/${prepara.status}`);
-      certo(/^::error title=Fotografias do site::A fotografia de «Visite-nos» .* não se consegue abrir/m.test(prepara.out) && /^ERRO: A fotografia de «Visite-nos»/m.test(textoPrep),
+      certo(/^::error title=Página inicial › Visite-nos::A fotografia de «Visite-nos» .* não se consegue abrir/m.test(prepara.out) && /^ERRO: A fotografia de «Visite-nos»/m.test(textoPrep),
         '   a mensagem sai como ::error (para o painel) e fica no ficheiro que vai para a issue', prepara.out.slice(-400));
     }
   }

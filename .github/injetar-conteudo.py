@@ -95,10 +95,25 @@ VARIANTES = {
     'loja': 'aberta',           # shop.mode não é «brevemente» (sem ele, aberta)
 }
 
-E_CONT = 'Contactos e horário'
+# A gaveta do painel onde se corrige cada coisa, «ecrã › gaveta» (as mesmas das regras: desde 1 dez
+# 2026 o painel arruma o conteúdo pela página onde aparece). Vai para a mensagem e para o título da
+# anotação ::error, e o painel leva o «Ir corrigir» a essa gaveta.
+E_CONT = 'Contactos e empresa'
+E_TEL = 'Contactos e empresa › Telefones e WhatsApp'
+E_EMAIL = 'Contactos e empresa › Email e redes'
+E_HORARIO = 'Contactos e empresa › Horário'
+E_PAG_CONTACTOS = 'Contactos e empresa › Página Contactos'
+E_RODAPE = 'Contactos e empresa › Rodapé'
+E_EMP = 'Contactos e empresa › A empresa'
+E_MORADA = 'Contactos e empresa › Morada'
+E_RECLAMACOES = 'Contactos e empresa › Reclamações'
 E_SERV = 'Serviços'
-E_TEXT = 'Textos do site'
-E_EMP = 'Dados da empresa'
+E_SERV_PAG = 'Serviços › Frase e fotografias'
+E_TEXT = 'Página inicial'
+E_CAPA = 'Página inicial › Capa'
+E_MARCAS = 'Página inicial › Marcas'
+E_PNEUS = 'Página inicial › Pneus'
+E_VISITA = 'Página inicial › Visite-nos'
 E_PRAZOS = 'Loja online › Prazos e devoluções'
 E_PORTES = 'Loja online › Portes'
 
@@ -256,23 +271,23 @@ class Dados:
         if not isinstance(site, dict):
             falha('Os contactos e textos do site não têm a forma certa.', E_CONT)
         if not isinstance(empresa, dict):
-            falha('Os dados da empresa não têm a forma certa.', E_EMP)
+            falha('Os dados da empresa não têm a forma certa.', E_CONT)
         if not isinstance(settings, dict):
             falha('As definições da loja não têm a forma certa.', 'Loja online')
         self.site, self.empresa, self.settings = site, empresa, settings
-        c = self._obj(site, 'contactos', E_CONT, 'Os contactos da loja')
+        c = self._obj(site, 'contactos', E_TEL, 'Os contactos da loja')
         self.telefone = self._telefone(c, 'telefone', 'O telefone', obrigatorio=True)
         self.telefone2 = self._telefone(c, 'telefone2', 'O segundo telefone', obrigatorio=False)
-        self.whatsapp = self._texto(c, 'whatsapp', E_CONT, 'O WhatsApp')
+        self.whatsapp = self._texto(c, 'whatsapp', E_TEL, 'O WhatsApp')
         # 9 algarismos é um número sem o indicativo: o wa.me lia «912345678»
         # como +91 (Índia). A mesma regra do regras.mjs.
         if not RE_WHATSAPP.fullmatch(self.whatsapp) or len(self.whatsapp) == 9 or self.whatsapp.startswith('0'):
-            falha('O WhatsApp não está bem escrito (só algarismos, com o indicativo do país à frente: 351…).', E_CONT)
-        self.email = self._texto(c, 'email', E_CONT, 'O email da loja')
+            falha('O WhatsApp não está bem escrito (só algarismos, com o indicativo do país à frente: 351…).', E_TEL)
+        self.email = self._texto(c, 'email', E_EMAIL, 'O email da loja')
         if not RE_EMAIL.fullmatch(self.email):
-            falha('O email da loja não está bem escrito.', E_CONT)
-        self.facebook = self._url(c, 'facebook', E_CONT, 'O endereço do Facebook', obrigatorio=False)
-        self.nota_chamada = self._texto(c, 'nota_chamada', E_CONT, 'A nota do preço da chamada')
+            falha('O email da loja não está bem escrito.', E_EMAIL)
+        self.facebook = self._url(c, 'facebook', E_EMAIL, 'O endereço do Facebook', obrigatorio=False)
+        self.nota_chamada = self._texto(c, 'nota_chamada', E_TEL, 'A nota do preço da chamada')
 
         e = empresa
         self.nome = self._texto(e, 'nome', E_EMP, 'O nome da loja')
@@ -280,21 +295,21 @@ class Dados:
         self.nif = self._texto(e, 'nif', E_EMP, 'O NIF')
         if not RE_NIF.fullmatch(self.nif):
             falha('O NIF tem de ter 9 algarismos.', E_EMP)
-        m = self._obj(e, 'morada', E_EMP, 'A morada')
-        self.rua = self._texto(m, 'rua', E_EMP, 'A rua da morada')
-        self.cp = self._texto(m, 'cp', E_EMP, 'O código postal')
+        m = self._obj(e, 'morada', E_MORADA, 'A morada')
+        self.rua = self._texto(m, 'rua', E_MORADA, 'A rua da morada')
+        self.cp = self._texto(m, 'cp', E_MORADA, 'O código postal')
         if not RE_CP.fullmatch(self.cp):
-            falha('O código postal escreve-se 0000-000.', E_EMP)
-        self.localidade = self._texto(m, 'localidade', E_EMP, 'A localidade')
-        self.concelho = self._texto(m, 'concelho', E_EMP, 'O concelho', obrigatorio=False)
+            falha('O código postal escreve-se 0000-000.', E_MORADA)
+        self.localidade = self._texto(m, 'localidade', E_MORADA, 'A localidade')
+        self.concelho = self._texto(m, 'concelho', E_MORADA, 'O concelho', obrigatorio=False)
         # O distrito só vai para o JSON-LD, e para a guarda um distrito que não
         # é texto é só um aviso: fica de fora, em vez de parar a publicação.
         dist = m.get('distrito')
         self.distrito = aparar(dist) if isinstance(dist, str) else ''
-        ral = self._obj(e, 'ral', E_EMP, 'A entidade de resolução de litígios')
-        self.ral_nome = self._texto(ral, 'nome', E_EMP, 'O nome da entidade de resolução de litígios')
-        self.ral_url = self._url(ral, 'url', E_EMP, 'O endereço da entidade de resolução de litígios')
-        self.livro = self._url(e, 'livro_reclamacoes', E_EMP, 'O endereço do Livro de Reclamações')
+        ral = self._obj(e, 'ral', E_RECLAMACOES, 'A entidade de resolução de litígios')
+        self.ral_nome = self._texto(ral, 'nome', E_RECLAMACOES, 'O nome da entidade de resolução de litígios')
+        self.ral_url = self._url(ral, 'url', E_RECLAMACOES, 'O endereço da entidade de resolução de litígios')
+        self.livro = self._url(e, 'livro_reclamacoes', E_RECLAMACOES, 'O endereço do Livro de Reclamações')
         cap = e.get('capital_social')
         if cap is not None and not (e_numero(cap) and cap > 0):
             falha('O capital social tem de ser um valor em euros, ou ficar vazio.', E_EMP)
@@ -308,15 +323,15 @@ class Dados:
         mapa = e.get('mapa')
         self.mapa = mapa if isinstance(mapa, str) and RE_URL.fullmatch(aparar(mapa)) else None
 
-        self.horario = self._horario(self._obj(site, 'horario', E_CONT, 'O horário'))
-        self.nota_horario = self._texto(site['horario'], 'nota', E_CONT, 'A nota do horário', obrigatorio=False)
+        self.horario = self._horario(self._obj(site, 'horario', E_HORARIO, 'O horário'))
+        self.nota_horario = self._texto(site['horario'], 'nota', E_HORARIO, 'A nota do horário', obrigatorio=False)
         self.servicos = self._servicos(site.get('servicos'))
         t = self._obj(site, 'textos', E_TEXT, 'Os textos do site')
-        self.topo = self._obj(t, 'topo', E_TEXT, 'Os textos do topo')
+        self.topo = self._obj(t, 'topo', E_CAPA, 'Os textos da capa')
         self.textos = t
         marcas = site.get('marcas')
         if not isinstance(marcas, list) or not all(isinstance(x, str) and aparar(x) for x in marcas):
-            falha('A lista das marcas não está bem preenchida.', E_TEXT)
+            falha('A lista das marcas não está bem preenchida.', E_MARCAS)
         self.marcas = [aparar(x) for x in marcas]
 
         # Definições da loja: o que vai para os Termos.
@@ -364,9 +379,9 @@ class Dados:
         return aparar(v)
 
     def _telefone(self, o, k, nome, obrigatorio):
-        v = self._texto(o, k, E_CONT, nome, obrigatorio)
+        v = self._texto(o, k, E_TEL, nome, obrigatorio)
         if v and not (RE_TELEFONE.fullmatch(v) and 9 <= len(re.sub(r'\D', '', v)) <= 15):
-            falha(f'{nome} não está bem escrito (só algarismos e espaços, ex.: 935 218 857).', E_CONT)
+            falha(f'{nome} não está bem escrito (só algarismos e espaços, ex.: 935 218 857).', E_TEL)
         return v
 
     def _url(self, o, k, ecra, nome, obrigatorio=True):
@@ -379,22 +394,22 @@ class Dados:
     def _horario(h):
         dias = h.get('dias')
         if not isinstance(dias, dict):
-            falha('O horário não está gravado.', E_CONT)
+            falha('O horário não está gravado.', E_HORARIO)
         out = {}
         for dia in DIAS:
             v = dias.get(dia)
             nome = f'O horário de {NOME_DIA[dia].lower()}'
             if not isinstance(v, list) or len(v) > 2:
-                falha(f'{nome} não está bem preenchido.', E_CONT)
+                falha(f'{nome} não está bem preenchido.', E_HORARIO)
             iv = []
             for x in v:
                 if not (isinstance(x, dict) and isinstance(x.get('abre'), str) and isinstance(x.get('fecha'), str)
                         and RE_HORA.fullmatch(x['abre']) and RE_HORA.fullmatch(x['fecha']) and x['abre'] < x['fecha']):
-                    falha(f'{nome}: as horas escrevem-se HH:MM e abre antes de fechar.', E_CONT)
+                    falha(f'{nome}: as horas escrevem-se HH:MM e abre antes de fechar.', E_HORARIO)
                 iv.append((x['abre'], x['fecha']))
             iv.sort()
             if len(iv) == 2 and iv[1][0] < iv[0][1]:
-                falha(f'{nome}: os dois períodos sobrepõem-se.', E_CONT)
+                falha(f'{nome}: os dois períodos sobrepõem-se.', E_HORARIO)
             out[dia] = iv
         return out
 
@@ -635,13 +650,13 @@ def gerar(nome, d, indent, ecra_de):
                 partes.append(f'Matriculada na {d.conservatoria}')
             return escapar(' ' + '. '.join(partes) + '.') if partes else ''
         if nome == 'servicos-frase':
-            return com_marcas(Dados._texto(Dados._obj(t, 'servicos', E_TEXT, 'Serviços › frase'), 'frase', E_TEXT, 'Serviços › frase'))
+            return com_marcas(Dados._texto(Dados._obj(t, 'servicos', E_SERV_PAG, 'Serviços › frase'), 'frase', E_SERV_PAG, 'Serviços › frase'))
         if nome == 'sobre-titulo':
-            return com_marcas(Dados._texto(Dados._obj(t, 'sobre', E_TEXT, 'Sobre'), 'titulo', E_TEXT, 'Sobre › título'))
+            return com_marcas(Dados._texto(Dados._obj(t, 'sobre', E_VISITA, 'Visite-nos'), 'titulo', E_VISITA, 'Visite-nos › título'))
         if nome == 'contactos-frase':
-            return com_marcas(Dados._texto(Dados._obj(t, 'contactos', E_TEXT, 'Contactos › frase'), 'frase', E_TEXT, 'Contactos › frase'))
+            return com_marcas(Dados._texto(Dados._obj(t, 'contactos', E_PAG_CONTACTOS, 'Página Contactos › frase'), 'frase', E_PAG_CONTACTOS, 'Página Contactos › frase'))
         if nome == 'rodape-frase':
-            return com_marcas(Dados._texto(Dados._obj(t, 'rodape', E_TEXT, 'Rodapé › frase'), 'frase', E_TEXT, 'Rodapé › frase'))
+            return com_marcas(Dados._texto(Dados._obj(t, 'rodape', E_RODAPE, 'Rodapé › frase'), 'frase', E_RODAPE, 'Rodapé › frase'))
         if nome == 'custo-devolucao':
             if d.custo_devolucao is None:
                 falha('Falta o custo de devolução.', E_PRAZOS)
@@ -669,21 +684,21 @@ def gerar(nome, d, indent, ecra_de):
             # Quebra só entre os grupos separados por «·» («Novos ·» / «Seminovos ·»
             # / «Preços de revenda»): nunca uma linha a começar num ponto. Em
             # maiúsculas espaçadas, sem negrito nem itálico.
-            texto = sem_marcas(Dados._texto(d.topo, 'sobretitulo', E_TEXT, 'Topo › sobretítulo'))
+            texto = sem_marcas(Dados._texto(d.topo, 'sobretitulo', E_CAPA, 'Capa › sobretítulo'))
             grupos = [g for g in (aparar(x) for x in texto.split('·')) if g]
             return ' '.join(f'<span class="sobre__grupo">{escapar_c(g)}{" ·" if i < len(grupos) - 1 else ""}</span>' for i, g in enumerate(grupos))
         if nome == 'capa-titulo':
-            t1, t2, t3 = (Dados._texto(d.topo, k, E_TEXT, f'Topo › título ({k[-1]}.ª linha)') for k in ('titulo1', 'titulo2', 'titulo3'))
+            t1, t2, t3 = (Dados._texto(d.topo, k, E_CAPA, f'Capa › título ({k[-1]}.ª linha)') for k in ('titulo1', 'titulo2', 'titulo3'))
             return (f'<span class="capa__linha">{com_marcas(t1, aspas=True)}</span> '
                     f'<span class="{capa_caixa_classes(t1, t3)}">{com_marcas(t2, aspas=True)}</span> '
                     f'<span class="capa__linha">{com_marcas(t3, aspas=True)}</span>')
         if nome == 'capa-frase':
-            return com_marcas(Dados._texto(d.topo, 'frase', E_TEXT, 'Topo › frase'), aspas=True)
+            return com_marcas(Dados._texto(d.topo, 'frase', E_CAPA, 'Capa › frase'), aspas=True)
         if nome in ('pneus-novos', 'pneus-seminovos'):
             # Opcionais (os dados de antes não as têm): vazias, a página mostra só o rótulo.
             k = nome[len('pneus-'):]
             pneus = t.get('pneus') if isinstance(t.get('pneus'), dict) else {}
-            texto = Dados._texto(pneus, k, E_TEXT, f'Pneus › {k.capitalize()}', obrigatorio=False)
+            texto = Dados._texto(pneus, k, E_PNEUS, f'Pneus › {k.capitalize()}', obrigatorio=False)
             return com_marcas(texto, aspas=True) if texto else ''
         if nome == 'marcas-faixa':
             # Quatro voltas da mesma lista, para a faixa correr sem se ver a emenda;
@@ -703,14 +718,14 @@ def gerar(nome, d, indent, ecra_de):
                 f'<span class="servico__wa">{SVG_WHATSAPP}<span class="so-leitor">Pedir orçamento pelo WhatsApp</span></span></a></li>'
                 for s in d.servicos)
         if nome == 'visita-frase':
-            ps = Dados._obj(t, 'sobre', E_TEXT, 'Sobre').get('paragrafos')
+            ps = Dados._obj(t, 'sobre', E_VISITA, 'Visite-nos').get('paragrafos')
             if not isinstance(ps, list) or not ps or not all(isinstance(x, str) and aparar(x) for x in ps):
-                falha('Sobre › parágrafos: não estão bem preenchidos.', E_TEXT)
+                falha('Visite-nos › frase: não está bem preenchida.', E_VISITA)
             return sep.join(f'<p class="visita__frase">{com_marcas(aparar(x), aspas=True)}</p>' for x in ps)
         if nome == 'visita-factos':
-            ps = Dados._obj(t, 'sobre', E_TEXT, 'Sobre').get('pontos')
+            ps = Dados._obj(t, 'sobre', E_VISITA, 'Visite-nos').get('pontos')
             if not isinstance(ps, list) or not all(isinstance(x, str) and aparar(x) for x in ps):
-                falha('Sobre › pontos: não estão bem preenchidos.', E_TEXT)
+                falha('Visite-nos › factos: não estão bem preenchidos.', E_VISITA)
             return sep.join(f'<li>{SVG_CERTO}<span>{com_marcas(aparar(x), aspas=True)}</span></li>' for x in ps)
         if nome == 'horario-linhas':
             out = ('<dl class="horario__linhas">'
@@ -735,7 +750,10 @@ def gerar(nome, d, indent, ecra_de):
 
 ECRA_DO_MARCADOR = {
     'servicos-grelha': E_SERV, 'servicos-lista': E_SERV, 'orcamento-opcoes': E_SERV,
-    'horario-linhas': E_CONT, 'telefones-linhas': E_CONT,
+    'horario-linhas': E_HORARIO, 'telefones-linhas': E_TEL,
+    'servicos-frase': E_SERV_PAG, 'sobre-titulo': E_VISITA, 'contactos-frase': E_PAG_CONTACTOS, 'rodape-frase': E_RODAPE,
+    'capa-titulo': E_CAPA, 'capa-frase': E_CAPA, 'pneus-novos': E_PNEUS, 'pneus-seminovos': E_PNEUS,
+    'visita-frase': E_VISITA, 'visita-factos': E_VISITA,
 }
 
 
@@ -768,7 +786,7 @@ def valor_do_atributo(nome, atual, d, ficheiro, linha, reservas=False):
         v = 'tel:' + Dados.internacional(d.telefone)
     elif nome == 'tel-2':
         if not d.telefone2:
-            falha('Falta o segundo telefone, que a página usa.', E_CONT)
+            falha('Falta o segundo telefone, que a página usa.', E_TEL)
         v = 'tel:' + Dados.internacional(d.telefone2)
     elif nome == 'mailto':
         v = 'mailto:' + d.email
@@ -1121,7 +1139,7 @@ def escrever_reservas(raiz, caminhos=None):
     raiz = Path(raiz)
     caminhos = list(caminhos or []) or [str(raiz / 'data' / f) for f in ('site.json', 'empresa.json', 'settings.json')]
     try:
-        d = Dados(ler_json(caminhos[0], E_CONT), ler_json(caminhos[1], E_EMP), ler_json(caminhos[2], 'Loja online'))
+        d = Dados(ler_json(caminhos[0], E_CONT), ler_json(caminhos[1], E_CONT), ler_json(caminhos[2], 'Loja online'))
         paginas = paginas_de(raiz)
         if not paginas:
             falha(f'Não há páginas em {raiz}/.')
@@ -1212,7 +1230,7 @@ def main(args):
     raiz = Path(args[0])
     caminhos = (args[1:] + ['data/site.json', 'data/empresa.json', 'data/settings.json'][len(args) - 1:])[:3]
     try:
-        d = Dados(ler_json(caminhos[0], E_CONT), ler_json(caminhos[1], E_EMP), ler_json(caminhos[2], 'Loja online'))
+        d = Dados(ler_json(caminhos[0], E_CONT), ler_json(caminhos[1], E_CONT), ler_json(caminhos[2], 'Loja online'))
         paginas = sorted(p for p in raiz.rglob('*.html') if p.is_file())
         if not paginas:
             falha(f'Não há páginas em {raiz}/.')

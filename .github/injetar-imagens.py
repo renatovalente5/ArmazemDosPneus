@@ -71,25 +71,27 @@ from PIL import Image, ImageOps
 SITE = 'https://armazemdospneus.pt'
 QUALIDADE = 82
 PASTA_OPT = 'assets/uploads/opt'
-E_FOTOS = 'Fotografias do site'
+# O ecrã do painel de uma paragem sem lugar (a forma do content.json).
+E_FOTOS = 'Página inicial'
 
 # Os lugares das fotografias: os de FOTOS_DO_SITE (.github/regras.mjs), pela
-# mesma ordem e com o mesmo nome — o .github/test-guardas.mjs compara-os pelo
-# --listas —, mais o lado a que cada uma se reduz (as filas mostram-nas mais
-# pequenas) e a frase da descrição quando o dono não a escreve.
+# mesma ordem e com o mesmo nome e a mesma gaveta do painel onde se editam
+# (`ecra`) — o .github/test-guardas.mjs compara-os pelo --listas —, mais o lado
+# a que cada uma se reduz (as filas mostram-nas mais pequenas) e a frase da
+# descrição quando o dono não a escreve.
 LUGARES = [
     {'chave': 'capa', 'caminho': ['capa', 'fotos'], 'lista': True, 'lado': 1000, 'nome': 'as fotografias da capa',
-     'frase': 'Fotografia do Armazém dos Pneus'},
+     'ecra': 'Página inicial › Capa', 'frase': 'Fotografia do Armazém dos Pneus'},
     {'chave': 'pneus-novos', 'caminho': ['pneus', 'novos'], 'lista': False, 'lado': 1400, 'nome': 'a fotografia dos pneus novos',
-     'frase': 'Pneus novos'},
+     'ecra': 'Página inicial › Pneus', 'frase': 'Pneus novos'},
     {'chave': 'pneus-seminovos', 'caminho': ['pneus', 'seminovos'], 'lista': False, 'lado': 1400, 'nome': 'a fotografia dos pneus seminovos',
-     'frase': 'Pneus seminovos'},
+     'ecra': 'Página inicial › Pneus', 'frase': 'Pneus seminovos'},
     {'chave': 'sobre', 'caminho': ['sobre'], 'lista': False, 'lado': 1400, 'nome': 'a fotografia de «Visite-nos»', 'obrigatoria': True,
-     'frase': 'O Armazém dos Pneus, em Arada'},
+     'ecra': 'Página inicial › Visite-nos', 'frase': 'O Armazém dos Pneus, em Arada'},
     {'chave': 'servicos', 'caminho': ['servicos', 'fotos'], 'lista': True, 'lado': 1000, 'nome': 'as fotografias da página Serviços',
-     'frase': 'Fotografia da oficina do Armazém dos Pneus'},
+     'ecra': 'Serviços › Frase e fotografias', 'frase': 'Fotografia da oficina do Armazém dos Pneus'},
     {'chave': 'loja', 'caminho': ['loja', 'fotos'], 'lista': True, 'lado': 1000, 'nome': 'as fotografias da Loja em «Brevemente»',
-     'frase': 'Fotografia de artigos à venda no Armazém dos Pneus'},
+     'ecra': 'Loja online › Brevemente', 'frase': 'Fotografia de artigos à venda no Armazém dos Pneus'},
 ]
 POR_CHAVE = {l['chave']: l for l in LUGARES}
 
@@ -208,13 +210,13 @@ class Fotografias:
         cam = '.'.join(lugar['caminho'])
         if estado == 'ausente':
             if lugar.get('obrigatoria'):
-                parar(f'Falta {lugar["nome"]} (content.json, {cam}). Corrige-se no painel, em «{E_FOTOS}».')
+                parar(f'Falta {lugar["nome"]} (content.json, {cam}). Corrige-se no painel, em «{lugar["ecra"]}».', lugar['ecra'])
             return None
         if lugar['lista']:
             if estado == 'mau' or not isinstance(valor, list):
-                parar(f'{Nome} não têm a forma certa (content.json, {cam}: não são uma lista). Só o Renato as pode corrigir.')
+                parar(f'{Nome} não têm a forma certa (content.json, {cam}: não são uma lista). Só o Renato as pode corrigir.', lugar['ecra'])
             if not valor:
-                parar(f'{Nome}: a fila está vazia (content.json, {cam}). Junte pelo menos 3 no painel, em «{E_FOTOS}».')
+                parar(f'{Nome}: a fila está vazia (content.json, {cam}). Junte pelo menos 3 no painel, em «{lugar["ecra"]}».', lugar['ecra'])
             itens = [(x, uma_fotografia(lugar, i + 1)) for i, x in enumerate(valor)]
         else:
             itens = [(None if estado == 'mau' else valor, lugar['nome'])]
@@ -225,16 +227,16 @@ class Fotografias:
         img = x.get('image') if isinstance(x, dict) else None
         origem_rel = relativo(img) if isinstance(img, str) else ''
         if not origem_rel:
-            parar(f'Falta {nome} (content.json). Corrige-se no painel, em «{E_FOTOS}».')
+            parar(f'Falta {nome} (content.json). Corrige-se no painel, em «{lugar["ecra"]}».', lugar['ecra'])
         origem = (self.raiz / origem_rel).resolve()
         if not str(origem).startswith(str(self.raiz) + '/') or not origem.is_file():
-            parar(f'{Nome} ({origem_rel}) não existe. Corrige-se no painel, em «{E_FOTOS}».')
+            parar(f'{Nome} ({origem_rel}) não existe. Corrige-se no painel, em «{lugar["ecra"]}».', lugar['ecra'])
         chave_feita = (str(origem), lugar['lado'])
         if chave_feita not in self.feitas:
             try:
                 self.feitas[chave_feita] = otimizar(origem, self.raiz, lugar['chave'], lugar['lado'], f'{lugar["chave"]}: {origem_rel}')
             except (OSError, ValueError, Image.DecompressionBombError) as e:
-                parar(f'{Nome} ({origem_rel}) não se consegue abrir ({type(e).__name__}). Escolha outra no painel, em «{E_FOTOS}».')
+                parar(f'{Nome} ({origem_rel}) não se consegue abrir ({type(e).__name__}). Escolha outra no painel, em «{lugar["ecra"]}».', lugar['ecra'])
         rel, w, h = self.feitas[chave_feita]
         alt = x.get('alt') if isinstance(x, dict) else None
         alt = alt.strip() if isinstance(alt, str) else ''
@@ -361,7 +363,7 @@ def conferir(texto, rel, esperado, trocas, raiz):
 
 def main(args):
     if args[:1] == ['--listas']:
-        print(json.dumps({'lugares': [{'chave': l['chave'], 'caminho': l['caminho'], 'lista': l['lista'], 'lado': l['lado'], 'nome': l['nome']}
+        print(json.dumps({'lugares': [{'chave': l['chave'], 'caminho': l['caminho'], 'lista': l['lista'], 'lado': l['lado'], 'nome': l['nome'], 'ecra': l['ecra']}
                                       for l in LUGARES]}, ensure_ascii=False))
         return 0
     raiz = Path(args[0] if args else '_site')
