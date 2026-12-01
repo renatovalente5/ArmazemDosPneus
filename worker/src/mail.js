@@ -1,5 +1,5 @@
 /* =============================================================
-   ARMAZÉM DOS PNEUS — emails transacionais (Resend)
+   ARMAZÉM DOS PNEUS — emails transacionais (Cloudflare; Resend de reserva)
    -------------------------------------------------------------
    Três emails:
      1. avisoLoja        — ao dono, com TUDO o que ele precisa para emitir a
@@ -20,11 +20,14 @@
    traz também a garantia que o cliente aceitou, artigo a artigo, e a
    confirmação e o aviso ao dono dizem-na (garantia.js).
 
-   Se RESEND_API_KEY não estiver definida, as funções não falham: registam e
-   seguem (conta como enviado — insistir não muda nada). Um envio que o Resend
-   recusa (429, 5xx) devolve { ok: false }, e o webhook responde 500 DE
-   PROPÓSITO: a Stripe reentrega o evento (até 3 dias) e o envio repete-se.
-   Com o 200 dado, a confirmação ao cliente nunca chegava a sair.
+   Por onde saem (send(), mais abaixo): pela ligação EMAIL, o Email Sending da
+   Cloudflare (desde 1 dez 2026); se ela falhar, pelo Resend, que fica de
+   reserva enquanto houver RESEND_API_KEY.
+   Sem nenhum dos dois, as funções não falham: registam e seguem (conta como
+   enviado — insistir não muda nada). Um envio que os dois recusam (429, 5xx)
+   devolve { ok: false }, e o webhook responde 500 DE PROPÓSITO: a Stripe
+   reentrega o evento (até 3 dias) e o envio repete-se. Com o 200 dado, a
+   confirmação ao cliente nunca chegava a sair.
    ============================================================= */
 
 import { documento, tabelaArtigos, caixaMultibanco, botao, separador, bloco, h2, p, link, esc } from './email-html.js';
@@ -126,8 +129,40 @@ function ralHtmlDoEmail() {
    das mensagens que ele recebe. São coisas diferentes — o aviso interno pode ir
    para quem gere as encomendas, mas o cliente tem de ver (e responder para) o
    email oficial da loja. */
+
+/* O MAIL_FROM («Armazém dos Pneus <encomendas@…>») na forma que a ligação da
+   Cloudflare pede: { email, name }. Sem nome, só o endereço (um objecto sem
+   `name` faz o send() lançar um TypeError). */
+export function remetente(mailFrom) {
+  const s = String(mailFrom || '').trim();
+  const m = s.match(/^\s*"?([^"<]*?)"?\s*<([^<>\s]+@[^<>\s]+)>\s*$/);
+  if (m) return m[1].trim() ? { email: m[2], name: m[1].trim() } : m[2];
+  return s;
+}
+
 async function send(env, { to, subject, text, html, replyTo }) {
-  if (!env.RESEND_API_KEY) { console.log('email não enviado (sem RESEND_API_KEY):', subject); return { skipped: true }; }
+  // 1. A Cloudflare. A ligação lança um erro com `code` (E_DAILY_LIMIT_EXCEEDED,
+  // E_DELIVERY_FAILED…) quando não aceita o email; aí tenta-se o Resend. Se a
+  // Cloudflare falhar DEPOIS de entregar, o cliente recebe dois emails iguais:
+  // é o mal menor (ver enviarEMarcar em index.js).
+  if (env.EMAIL) {
+    try {
+      await env.EMAIL.send({
+        from: remetente(env.MAIL_FROM),
+        to,
+        subject,
+        text,
+        ...(html ? { html } : {}),
+        ...(replyTo ? { replyTo } : {}),
+      });
+      return { ok: true, via: 'cloudflare' };
+    } catch (e) {
+      console.error('Cloudflare (Email Sending) falhou', (e && e.code) || '', (e && e.message) || e, '—', subject);
+      if (!env.RESEND_API_KEY) return { ok: false };
+    }
+  }
+  // 2. O Resend, de reserva.
+  if (!env.RESEND_API_KEY) { console.log('email não enviado (sem a ligação EMAIL nem RESEND_API_KEY):', subject); return { skipped: true }; }
   // O `text` NUNCA é omitido. Se só se enviasse `html`, o Resend geraria a
   // versão de texto por heurística a partir das tabelas — e num email que é
   // documento com valor legal a versão de texto tem de ser deliberada, não um

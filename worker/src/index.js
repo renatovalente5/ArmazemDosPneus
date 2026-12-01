@@ -25,7 +25,10 @@
    SEGREDOS (wrangler secret put — NUNCA no repositório)
      STRIPE_RESTRICTED_KEY   rk_live_… (chave restrita, não a sk_live)
      STRIPE_WEBHOOK_SECRET   whsec_… (test e live têm segredos diferentes)
-     RESEND_API_KEY          re_…
+     RESEND_API_KEY          re_… (só a reserva do email)
+
+   O email sai pela ligação EMAIL (o Email Sending da Cloudflare, no
+   wrangler.toml), sem chave nenhuma; o Resend só se ela falhar (mail.js).
    ============================================================= */
 
 import { stripeFetch, verifyStripeSignature } from './stripe.js';
@@ -509,8 +512,8 @@ async function handleWebhook(request, env, ctx) {
     return new Response('ok');
   }
 
-  // Os emails saem ANTES de responder, e não em waitUntil. Se o Resend falhar
-  // (429, 5xx), a Stripe tem de reentregar: era o único «próximo evento» que
+  // Os emails saem ANTES de responder, e não em waitUntil. Se o envio falhar
+  // (na Cloudflare e no Resend de reserva), a Stripe tem de reentregar: era o único «próximo evento» que
   // voltava a tentar, e com o 200 já dado ele não vinha — a confirmação ao
   // cliente (art. 6.º do DL 24/2014) e o aviso para faturar nunca saíam, e
   // ninguém sabia (achado L7-06). Reaplicar o evento é seguro: o markPaid e o
@@ -919,7 +922,10 @@ export default {
         api_version: env.STRIPE_API_VERSION,
         has_key: Boolean(env.STRIPE_RESTRICTED_KEY),
         has_webhook_secret: Boolean(env.STRIPE_WEBHOOK_SECRET),
-        has_mail: Boolean(env.RESEND_API_KEY),
+        has_mail: Boolean(env.EMAIL || env.RESEND_API_KEY),
+        // Por onde sai o email, pela ordem do send() de mail.js.
+        email: env.EMAIL ? (env.RESEND_API_KEY ? 'cloudflare (reserva: resend)' : 'cloudflare')
+          : env.RESEND_API_KEY ? 'resend' : 'nenhum',
         origins: allowedOrigins(env),
       };
       // ?probe=1 confirma que a chave da Stripe autentica e tem o âmbito de
@@ -953,6 +959,23 @@ export default {
           out.stripe_probe_reason = e.status === 401 ? 'chave inválida ou revogada'
             : e.status === 403 ? 'chave sem permissão de leitura em Checkout Sessions'
             : 'erro ' + (e.status || '?');
+        }
+        // A Cloudflare só envia de um domínio ligado ao Email Sending, e a
+        // ligação não tem como perguntar isso sem enviar um email a alguém.
+        // Pergunta-se ao DNS: ao ligar o domínio, a Cloudflare publica a chave
+        // DKIM com o seletor cf-bounce. Sem ela, o primeiro envio a sério (a
+        // confirmação de uma encomenda paga) seria recusado.
+        if (env.EMAIL) {
+          const dominio = (String(env.MAIL_FROM || '').replace(/.*<|>.*/g, '').split('@')[1] || '').trim();
+          try {
+            const r = await fetch(`https://cloudflare-dns.com/dns-query?name=cf-bounce._domainkey.${encodeURIComponent(dominio)}&type=TXT`, { headers: { accept: 'application/dns-json' } });
+            const j = r.ok ? await r.json() : null;
+            const dkim = ((j && j.Answer) || []).some((a) => /p=MI/.test(String(a && a.data)));
+            out.email_probe_cloudflare = dkim ? `ok — ${dominio} está ligado ao Email Sending (chave DKIM cf-bounce no DNS)`
+              : `NÃO ENVIA: ${dominio || 'o remetente'} não tem a chave DKIM cf-bounce no DNS (ligar com wrangler email sending enable)`;
+          } catch (e) {
+            out.email_probe_cloudflare = 'erro: ' + String(e.message || e);
+          }
         }
         // A chave do Resend tem de pertencer à conta que é dona do domínio
         // verificado. Se o domínio for criado noutra conta, a chave antiga
