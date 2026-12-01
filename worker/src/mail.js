@@ -30,7 +30,7 @@
    confirmação ao cliente nunca chegava a sair.
    ============================================================= */
 
-import { documento, tabelaArtigos, caixaMultibanco, botao, separador, bloco, h2, p, esc } from './email-html.js';
+import { documento, tabelaArtigos, caixaMultibanco, botao, separador, bloco, h2, p, link, aviso, ficha, esc } from './email-html.js';
 import { termosDaEncomenda, moradaLinha, custoDevolucaoCentimos } from './termos.js';
 /* As peças legais comuns aos sites do Renato (cópia em worker/legal-comum,
    instalada pelo _ferramentas/legal-comum/instalar.mjs; não se edita à mão):
@@ -290,16 +290,72 @@ export function avisoLoja(env, order) {
     `Método: ${order.payment_method || '—'} · Stripe: ${order.payment_intent || '—'}`,
   ].filter((l) => l !== null).join('\n');
 
-  return send(env, {
-    to: env.MAIL_TO,
-    subject: mm
-      // Prefixo [Loja] constante para o dono poder criar um filtro no Gmail;
-      // a diferença a seguir é o que o faz olhar.
-      ? `[Loja] VERIFICAR VALOR — ${order.order_id} cobrou ${eur(mm.cobrado)}, esperado ${eur(mm.esperado)}`
-      : `[Loja] Pagamento confirmado ${order.order_id} — ${eur(order.total_cents)}`,
-    text,
-    replyTo: (order.cliente || {}).email,
-  });
+  // Prefixo [Loja] constante para o dono poder criar um filtro no Gmail; a
+  // diferença a seguir é o que o faz olhar.
+  const subject = mm
+    ? `[Loja] VERIFICAR VALOR — ${order.order_id} cobrou ${eur(mm.cobrado)}, esperado ${eur(mm.esperado)}`
+    : `[Loja] Pagamento confirmado ${order.order_id} — ${eur(order.total_cents)}`;
+
+  /* O MESMO EM HTML, para se ler no telemóvel (o Renato, 1 dez 2026, ao ver o
+     texto simples no iPhone: «Que email é este? Tens de melhorar muito este
+     email»). Como a folha de trabalho do ithos: os avisos destacados só quando
+     há o que fazer, os artigos, o cliente em duas colunas (o telefone e o
+     email tocam-se), a entrega e a fatura. Os mesmos factos do texto (memória
+     email-transaccional-texto-e-html); o texto fica igual ao de antes, e os
+     testes continuam a compará-lo com o Worker antigo. */
+  const site = (env.SITE_URL || 'https://armazemdospneus.pt').replace(/\/+$/, '');
+  const montagemCents = c.montagem ? precoMontagemDe(order, env) : 0;
+  const quando = typeof order.created_at === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(order.created_at)
+    ? ` em ${order.created_at.slice(0, 16).replace('T', ' ')} UTC` : '';
+  const fatura = [
+    mm ? '0. Confirmar o valor real na Stripe antes de faturar.' : null,
+    '1. Emitir a fatura no programa certificado, com a data de hoje (a do pagamento, não a da encomenda), na série ONLINE.',
+    order.shipping_quote_later
+      ? '2. Linhas separadas: artigos (IVA 23%) e ecovalor. Sem linha de portes: ainda não foram cobrados, e o envio fatura-se depois, à parte.'
+      : '2. Linhas separadas: artigos (IVA 23%), portes (IVA 23%) e ecovalor.',
+    '3. Enviar a fatura ao cliente.',
+  ].filter(Boolean);
+  const html = seguro(() => documento({
+    assunto: subject,
+    preheader: mm
+      ? `Verificar o valor: foram cobrados ${eur(mm.cobrado)} e esperávamos ${eur(mm.esperado)}.`
+      : `Recebemos ${eur(order.total_cents)}${c.nome ? ` de ${c.nome}` : ''}. Emitir a fatura hoje.`,
+    titulo: mm ? 'Verificar o valor' : 'Pagamento recebido',
+    subtitulo: `N.º ${order.order_id}${order.payment_method ? ` · ${order.payment_method}` : ''}`,
+    siteUrl: site,
+    rodape: 'Aviso interno da loja online armazemdospneus.pt, só para a loja.',
+    corpo: [
+      mm ? aviso(`Atenção: foram cobrados ${esc(eur(mm.cobrado))} e esperávamos ${esc(eur(mm.esperado))}. Não emita a fatura sem confirmar o valor na Stripe.`) : '',
+      order.shipping_quote_later
+        ? aviso('Portes por acordar: contacte o cliente com o valor do envio antes de despachar. Só os pode cobrar se ele aceitar; se não aceitar, fica o levantamento na loja ou o reembolso. Cobre-os e fature-os à parte.')
+        : '',
+      tabelaArtigos(order),
+      g ? bloco(h2('Garantia acordada (pneus seminovos)')
+        + p(g.artigos.map((a) => `${esc(a.nome)} — <strong>${esc(a.meses)} meses</strong>`).join('<br>'))
+        + p(`<span style="font-size:12px;line-height:18px;">Texto aceite no checkout${esc(quando)} (versão ${esc(g.versao)}): «${esc(g.texto)}»</span>`, 'last'),
+      '24px 40px 8px 40px') : '',
+      bloco(h2('Cliente') + ficha([
+        ['Nome', esc(c.nome || '—')],
+        ['NIF', esc(c.nif || '(não indicado)')],
+        ['Telemóvel', c.telefone ? link(`tel:${String(c.telefone).replace(/[^\d+]/g, '')}`, c.telefone) : '—'],
+        ['Email', c.email ? link(`mailto:${c.email}`, c.email) : '—'],
+        c.matricula ? ['Matrícula', esc(c.matricula)] : null,
+        c.montagem || c.montagem_imediata ? ['Montagem', [
+          c.montagem ? `Sim — combinar o dia e a hora por telefone${montagemCents ? ` (${esc(eur(montagemCents))}, a cobrar na oficina: o preço mostrado no checkout)` : ''}.` : '',
+          c.montagem_imediata ? 'Pediu-a imediata: renunciou à livre resolução quanto ao serviço.' : '',
+        ].filter(Boolean).join(' ')] : null,
+        c.notas ? ['Notas', esc(c.notas)] : null,
+      ]), '24px 40px 8px 40px'),
+      bloco(h2('Entrega') + p(esc(entregaTexto(order)).replace(/\n\s*/g, '<br>'), 'last'), '16px 40px 8px 40px'),
+      bloco(h2('Fatura') + p(fatura.map(esc).join('<br>'), 'last'), '16px 40px 8px 40px'),
+      bloco(p([
+        order.payment_method ? `Pago por ${esc(order.payment_method)}` : null,
+        order.payment_intent ? `Stripe ${esc(order.payment_intent)}` : null,
+      ].filter(Boolean).join(' · ') + `${order.payment_method || order.payment_intent ? '<br>' : ''}Responder a este email escreve ao cliente.`, 'last'), '16px 40px 32px 40px'),
+    ].join('\n'),
+  }), subject);
+
+  return send(env, { to: env.MAIL_TO, subject, text, html, replyTo: (order.cliente || {}).email });
 }
 
 /* ---------- 2. Confirmação ao cliente (suporte duradouro) ---------- */

@@ -59,6 +59,11 @@ export function comoAntes(emails) {
        o botão) ficou igual, e é só esse que se compara: corta-se a de antes e
        a de agora no mesmo sítio (por isso os chamadores passam as duas por
        aqui), e o anexo sai. O resto prova-se no PDF (grupo1.mjs). */
+    /* Os portes a combinar já não dizem «Grátis» na tabela (1 dez 2026). */
+    if (o.html) o.html = o.html.replace(/(>Portes \([^<]*\)<\/td>\s*<td[^>]*>)A combinar(<)/, '$1Grátis$2');
+    /* O aviso à loja ganhou HTML a 1 dez 2026 (antes só tinha texto, que
+       ficou igual e continua a ser comparado); o HTML prova-se em aviso-loja.mjs. */
+    if (/^\[Loja\]/.test(o.subject || '')) delete o.html;
     if (/confirmada/.test(o.subject || '')) {
       o.text = o.text.split(/\n\n(?=DIREITO DE LIVRE RESOLUÇÃO\n|Em anexo vão as condições)/)[0];
       if (o.html) {

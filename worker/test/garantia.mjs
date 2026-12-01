@@ -266,6 +266,9 @@ export async function correr({ ok }) {
   const hora = `${R.encomenda.created_at.slice(0, 16).replace('T', ' ')} UTC`;
   eq('aviso ao dono: o bloco da garantia, a seguir aos artigos — e o texto aceite, com a hora do checkout e a versão (a prova que fica)',
     blocoTexto(R.dono.text, 'GARANTIA DOS PNEUS SEMINOVOS'), [`  ${S18.name} — 18 meses`, `  Texto aceite no checkout em ${hora} (versão ${GARANTIA_VERSAO}): «${textoUm}»`]);
+  ok('aviso ao dono, HTML (1 dez 2026): a garantia acordada, os meses e o texto aceite com a hora e a versão',
+    R.dono.html.includes('>Garantia acordada (pneus seminovos)</h2>') && R.dono.html.includes(`${S18.name} — <strong>18 meses</strong>`)
+    && R.dono.html.includes(`Texto aceite no checkout em ${hora} (versão ${GARANTIA_VERSAO}): «`));
   ok('   com o título que diz que o cliente a aceitou, depois do TOTAL e antes da ENTREGA',
     /\n {2}TOTAL: [^\n]+\n\nGARANTIA DOS PNEUS SEMINOVOS \(reduzida por acordo: o cliente aceitou-a antes de pagar\)\n[^]*?\n\nENTREGA\n/.test(R.dono.text));
 
