@@ -989,6 +989,9 @@ a.contacto__valor:hover { text-decoration: underline; text-decoration-thickness:
 .legal-main { padding-block: 32px 56px; }
 @media (min-width: 1024px) { .legal-main { padding-block: 56px 80px; } }
 .legal { --largura: 760px; }
+/* Um email comprido escrito como texto (o do formulário de livre resolução, que o dono muda no painel, até 160
+   caracteres) parte quando não cabe: a 320 px não sai da coluna (a prova dos dados no limite, scripts/dados-extremos.py). */
+.legal p, .legal li, .legal td { overflow-wrap: break-word; }
 .legal h1 { margin-bottom: 8px; font-size: 30px; color: var(--titulo); }
 @media (min-width: 600px) { .legal h1 { font-size: 36px; } }
 @media (min-width: 1024px) { .legal h1 { font-size: 40px; } }
