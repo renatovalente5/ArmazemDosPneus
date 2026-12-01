@@ -975,7 +975,17 @@ try {
      negrito e itálico: todos os textos de até 5 caracteres feitos de «a»,
      «*», espaço e mudança de linha. */
   {
-    const PAGINAS = G.paginasHtml(RAIZ);
+    /* As páginas verdadeiras e, ao lado delas, uma com os marcadores da
+       aparência C (dez 2026): enquanto as páginas novas não existem, é ela que
+       põe à prova o que cada marcador novo escreve. */
+    const MARCADORES_C = ['capa-sobretitulo', 'capa-titulo', 'capa-frase', 'pneus-novos', 'pneus-seminovos', 'marcas-faixa', 'servicos-grelha',
+      'servicos-lista', 'visita-frase', 'visita-factos', 'horario-linhas', 'telefones-linhas', 'orcamento-opcoes'];
+    const RAIZ_DIF = mkdtempSync(join(TMP, 'diferencial-'));
+    for (const p of G.paginasHtml(RAIZ)) { mkdirSync(dirname(join(RAIZ_DIF, p)), { recursive: true }); copyFileSync(join(RAIZ, p), join(RAIZ_DIF, p)); }
+    writeFileSync(join(RAIZ_DIF, 'pagina-c.html'), `${MARCADORES_C.map((m) => `<div>\n  <!--ap:${m}-->x<!--/ap:${m}-->\n</div>`).join('\n')}
+<a href="x" data-ap-href="como-chegar">Como chegar</a><div class="horario" data-horario="x" data-ap-attr="data-horario:horario"></div>\n`);
+    const PAGINAS = [...G.paginasHtml(RAIZ), 'pagina-c.html'];
+    certo(MARCADORES_C.every((m) => G.MARCADORES.includes(m)) && ['como-chegar', 'horario'].every((a) => G.ATRIBUTOS.includes(a)), `a página da C tem os ${MARCADORES_C.length} marcadores novos e os 2 atributos novos (e a guarda conhece-os)`);
     const folhas = (o, pre = []) => Object.entries(o).flatMap(([k, v]) => (v !== null && typeof v === 'object' ? folhas(v, [...pre, k]) : [[...pre, k]]));
     const HOSTIS = ['', ' ', '****', 'a****b', '***', '** **', '*a**b*', '**a*', '\u0085', 'x\u0085', '\u001f', 'x\u001fy', '\u001c', '\ufeff',
       '\ufeffx', '\u200b', '\u2028', 'a\u2028b', '\u00a0', '\u3000x\u3000', 'x\ny', 'x\r\ny', '\ud83d', 'x\udc00', 'Montagem 🚗',
@@ -992,6 +1002,11 @@ try {
         for (const v of [...HOSTIS, ...NAO_TEXTO]) juntar(`${qual}.${cam.join('.')} = ${JSON.stringify(v)}`, (d) => definirEm(d[qual], cam, clonar(v)));
       }
     }
+    // As linhas dos pneus (a aparência C): opcionais, e ainda não estão no site.json de hoje.
+    for (const k of ['novos', 'seminovos']) {
+      for (const v of [...HOSTIS, ...NAO_TEXTO]) juntar(`site.textos.pneus.${k} = ${JSON.stringify(v)}`, (d) => { d.site.textos.pneus = { novos: 'Das marcas que conhece.', seminovos: 'Verificados um a um.', [k]: clonar(v) }; });
+    }
+    for (const v of [null, [], 'x', {}, 5]) juntar(`site.textos.pneus = ${JSON.stringify(v)}`, (d) => { d.site.textos.pneus = clonar(v); });
     for (const [cam, valores] of [
       [['delivery', 'estimate_min_days'], [0, 1, 2, 5, 6, 30, 31, 2.5, '2', null]],
       [['delivery', 'estimate_max_days'], [1, 2, 5, 21, 30, 31, 4.5, null]],
@@ -1009,7 +1024,7 @@ try {
       const aceites = casos.filter((c) => !regras.problemas(c.d, { imagemExiste: existeHoje }).some((p) => p.classe === 'bloqueia'));
       const f = join(TMP, `casos-${Math.random().toString(36).slice(2)}.json`);
       writeFileSync(f, JSON.stringify({ paginas: PAGINAS, casos: aceites.map((c) => ({ site: c.d.site, empresa: c.d.empresa, settings: c.d.settings })) }));
-      const r = spawnSync(PY, [join(RAIZ, '.github', 'injetar-conteudo.py'), '--casos', RAIZ, f], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      const r = spawnSync(PY, [join(RAIZ, '.github', 'injetar-conteudo.py'), '--casos', RAIZ_DIF, f], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
       let saida = null; try { saida = JSON.parse(r.stdout); } catch { /* fica null */ }
       if (!Array.isArray(saida) || saida.length !== aceites.length) return { erro: `o injector não respondeu (${r.status}): ${r.stderr.slice(-300)}`, aceites: aceites.length, furos: [] };
       return { aceites: aceites.length, furos: aceites.map((c, i) => [c.rotulo, saida[i]]).filter(([, e]) => e !== null) };

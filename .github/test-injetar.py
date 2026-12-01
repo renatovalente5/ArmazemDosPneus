@@ -168,7 +168,10 @@ for nome, esperado in casos.items():
     saida = injetar(f'<p><!--ap:{nome}-->RESERVA<!--/ap:{nome}--></p>', d)
     certo(saida == f'<p><!--ap:{nome}-->{esperado}<!--/ap:{nome}--></p>', f'{nome} → {esperado[:60] or "(vazio)"}', saida)
 testados = set(casos) | {'servicos', 'servicos-frase', 'marcas', 'topo-frase', 'topo-destaques', 'sobre-titulo', 'sobre-texto',
-                         'sobre-pontos', 'contactos-frase', 'rodape-frase', 'portes', 'devolucao', 'custo-devolucao', 'facebook', 'loja', 'atualizacao'}
+                         'sobre-pontos', 'contactos-frase', 'rodape-frase', 'portes', 'devolucao', 'custo-devolucao', 'facebook', 'loja', 'atualizacao',
+                         # os da aparência C, na secção «os marcadores da C, numa página pequena»
+                         'capa-sobretitulo', 'capa-titulo', 'capa-frase', 'pneus-novos', 'pneus-seminovos', 'marcas-faixa', 'servicos-grelha',
+                         'servicos-lista', 'visita-frase', 'visita-factos', 'horario-linhas', 'telefones-linhas', 'orcamento-opcoes'}
 certo(testados == set(I.MARCADORES), 'todos os marcadores da lista têm um caso nesta bateria', ', '.join(sorted(set(I.MARCADORES) ^ testados)))
 
 bloco = injetar('<ul>\n      <!--ap:topo-destaques--><li>x</li><!--/ap:topo-destaques-->\n    </ul>', d)
@@ -186,6 +189,110 @@ for nome, chave in [('servicos-frase', 'servicos'), ('contactos-frase', 'contact
     val = SITE['textos'][chave]['frase' if chave != 'sobre' else 'titulo']
     certo(injetar(f'<!--ap:{nome}-->x<!--/ap:{nome}-->', d) == f'<!--ap:{nome}-->{val}<!--/ap:{nome}-->', f'{nome}: o texto do painel')
 certo('<em>Os nossos clientes são a nossa prioridade!</em>' in injetar('<!--ap:rodape-frase-->x<!--/ap:rodape-frase-->', d), 'rodapé: o slogan em itálico')
+
+# =============================================================================
+secao('os marcadores da C, numa página pequena')
+# O contrato das páginas da aparência C (dez 2026): o que cada marcador novo
+# escreve, com os dados do repositório e nos limites (FR4 do plano da passagem).
+d = dados()
+
+
+def C(nome, dd=None, antes=''):
+    """O conteúdo publicado de um marcador (entre o abrir e o fechar)."""
+    saida = injetar(f'{antes}<!--ap:{nome}-->x<!--/ap:{nome}-->', dd or d)
+    return saida[len(antes) + len(f'<!--ap:{nome}-->'):-len(f'<!--/ap:{nome}-->')]
+
+
+def com_site(f):
+    s = copy.deepcopy(SITE)
+    f(s)
+    return dados(site=s)
+
+
+def horario_de(dias, nota=''):
+    """Os dados com este horário: {dia: [(abre, fecha), …]} (os dias que faltam, fechados)."""
+    return com_site(lambda s: s.update(horario={'dias': {k: [{'abre': a, 'fecha': f} for a, f in dias.get(k, [])] for k in I.DIAS}, 'nota': nota}))
+
+
+ICONE_MONTAGEM = I.ICONES['montagem'].replace('<svg viewBox="0 0 24 24">', '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">')
+certo(injetar('<p><!--ap:capa-sobretitulo-->x<!--/ap:capa-sobretitulo--></p>', d) == '<p><!--ap:capa-sobretitulo--><span class="sobre__grupo">Novos ·</span> <span class="sobre__grupo">Seminovos ·</span> <span class="sobre__grupo">Preços de revenda</span><!--/ap:capa-sobretitulo--></p>',
+      'capa-sobretitulo: um grupo por «·» (a linha só parte entre eles), o ponto no fim de cada um menos o último', injetar('<!--ap:capa-sobretitulo-->x<!--/ap:capa-sobretitulo-->', d))
+certo(C('capa-sobretitulo', com_site(lambda s: s['textos']['topo'].update(sobretitulo='**Pneus** · ·  Óleos & "jantes" ·'))) == '<span class="sobre__grupo">Pneus ·</span> <span class="sobre__grupo">Óleos &amp; &quot;jantes&quot;</span>',
+      '   sem negrito, sem grupos vazios, e com o & e as aspas escapados')
+certo(visivel(injetar('<!--ap:capa-titulo-->x<!--/ap:capa-titulo-->', d)) == '<span class="capa__linha">Pneus e oficina</span> <span class="capa__caixa">ao melhor preço</span> <span class="capa__linha">em Ovar</span>',
+      'capa-titulo: as três linhas, a do meio na caixa', C('capa-titulo'))
+certo('<span class="capa__caixa capa__caixa--desce capa__caixa--acento">' in C('capa-titulo', com_site(lambda s: s['textos']['topo'].update(titulo1='Preços de revenda', titulo3='em Águeda'))),
+      '   «Preços de revenda» por cima (o Ç desce) e «em Águeda» por baixo (o acento sobe): a caixa ganha as duas classes', C('capa-titulo', com_site(lambda s: s['textos']['topo'].update(titulo1='Preços de revenda', titulo3='em Águeda'))))
+for t1, t3, esperado in (('Pneus, jantes', 'em Ovar', 'capa__caixa capa__caixa--desce'), ('Qualidade', 'em França', 'capa__caixa capa__caixa--desce'),
+                         ('Pneus', 'em França', 'capa__caixa'), ('Pneus', 'à porta', 'capa__caixa capa__caixa--acento'), ('ç minúsculo', 'ÉVORA', 'capa__caixa capa__caixa--desce capa__caixa--acento')):
+    saida = C('capa-titulo', com_site(lambda s: s['textos']['topo'].update(titulo1=t1, titulo3=t3)))
+    certo(f'<span class="{esperado}">' in saida, f'   «{t1}» / «{t3}» → {esperado} (a cedilha de baixo não é um acento por cima)', saida)
+saida = C('capa-titulo', com_site(lambda s: s['textos']['topo'].update(titulo1='Pneus & **Jantes** "já"', titulo2='Ç <b>', titulo3='*Ovar*')))
+certo(saida == '<span class="capa__linha">Pneus &amp; <strong>Jantes</strong> &quot;já&quot;</span> <span class="capa__caixa">Ç &lt;b&gt;</span> <span class="capa__linha"><em>Ovar</em></span>',
+      '   o & e as aspas escapados, uma etiqueta não chega a sê-lo, e o **negrito**/*itálico* do painel', saida)
+certo(C('capa-frase') == SITE['textos']['topo']['frase'] and 'prioridade' not in C('capa-frase'), 'capa-frase: a frase do topo, sem a frase em destaque')
+certo(C('pneus-novos') == '' and C('pneus-seminovos') == '', 'pneus-novos e pneus-seminovos: vazios sem textos.pneus (os dados de antes)')
+d_pneus = com_site(lambda s: s['textos'].update(pneus={'novos': 'Das **marcas** que conhece.', 'seminovos': '  '}))
+certo(C('pneus-novos', d_pneus) == 'Das <strong>marcas</strong> que conhece.' and C('pneus-seminovos', d_pneus) == '', '   com o texto do painel (e o negrito); uma linha vazia fica vazia', C('pneus-novos', d_pneus))
+certo(C('pneus-novos', com_site(lambda s: s['textos'].update(pneus='x'))) == '', '   textos.pneus que não é um objecto (as regras avisam): vazios, e a publicação segue')
+certo(falha_de(lambda: C('pneus-novos', com_site(lambda s: s['textos'].update(pneus={'novos': 5})))) is not None, '   uma linha que não é texto pára (as regras param-na antes)')
+mf = C('marcas-faixa', antes='      ')
+certo(mf.count('<ul class="marcas__lista" role="list"') == 4 and mf.count('aria-hidden="true"') == 3 and mf.count('<li>Lassa</li>') == 4 and mf.startswith('<ul class="marcas__lista" role="list"><li>Michelin</li>')
+      and mf.count('\n      <ul ') == 3, 'marcas-faixa: quatro voltas da lista (só a 1.ª para os leitores de ecrã), uma por linha', mf[:200])
+certo(C('marcas-faixa', com_site(lambda s: s.update(marcas=[]))) == '', '   sem marcas: nada')
+certo(C('marcas-faixa', com_site(lambda s: s.update(marcas=['Pneus & "Cª"']))).count('<li>Pneus &amp; &quot;Cª&quot;</li>') == 4, '   o nome de uma marca escapado')
+sg = C('servicos-grelha')
+certo(sg.count('<li><a href="servicos.html#servico-') == 9 and ('<a href="servicos.html#servico-montagem">' + ICONE_MONTAGEM + '<span>Montagem &amp; Equilibragem</span></a>') in sg,
+      'servicos-grelha: os 9 serviços, cada um com o desenho e o nome, a ligar à âncora dele na página Serviços', sg[:300])
+sl = C('servicos-lista')
+primeiro = sl.split('\n')[0]
+certo(sl.count('<li id="servico-') == 9 and primeiro.startswith('<li id="servico-montagem"><a class="servico" href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Gostaria%20de%20um%20or%C3%A7amento%20para%3A%20Montagem%20%26%20Equilibragem" target="_blank" rel="noopener">' + ICONE_MONTAGEM)
+      and '<h2 class="servico__nome">Montagem &amp; Equilibragem</h2><p class="servico__frase">' in primeiro and primeiro.endswith('<span class="servico__wa">' + I.SVG_WHATSAPP + '<span class="so-leitor">Pedir orçamento pelo WhatsApp</span></span></a></li>'),
+      'servicos-lista: os 9 serviços, cada um com a âncora, o WhatsApp com o serviço na mensagem (separador novo), o desenho, o nome e o texto', primeiro[:400])
+p0, p1 = SITE['textos']['sobre']['paragrafos'][:2]
+certo(C('visita-frase', antes='  ') == f'<p class="visita__frase">{I.com_marcas(p0, aspas=True)}</p>\n  <p class="visita__frase">{I.com_marcas(p1, aspas=True)}</p>'
+      and '<p class="visita__frase">No <strong>Armazém dos Pneus</strong> encontra' in C('visita-frase') and '<em>os nossos clientes são a nossa prioridade!</em></p>' in C('visita-frase'),
+      'visita-frase: um <p class="visita__frase"> por parágrafo, com o negrito e o itálico', C('visita-frase')[:200])
+vf = C('visita-factos')
+certo(vf.count('<li>' + I.SVG_CERTO + '<span>') == len(SITE['textos']['sobre']['pontos']) and '<span>Orçamentos sem compromisso</span></li>' in vf, 'visita-factos: um facto por ponto, com o visto', vf[:200])
+HL = '<dl class="horario__linhas"><div><dt>Segunda a sexta</dt><dd>9:00–19:00</dd></div><div><dt>Sábado</dt><dd>9:00–13:00</dd></div><div><dt>Domingo</dt><dd>Fechado</dd></div></dl>'
+certo(C('horario-linhas') == HL, 'horario-linhas (os dados de hoje): os dias seguidos juntos, e o domingo «Fechado»', C('horario-linhas'))
+d_h = horario_de({'seg': [('09:00', '19:00')], 'ter': [('09:00', '19:00')], 'qua': [('10:00', '19:00')], 'qui': [('10:00', '19:00')], 'sex': [('10:00', '19:00')],
+                  'sab': [('08:30', '12:30'), ('14:00', '18:00')]}, 'Encerrado nos **feriados**')
+hl = C('horario-linhas', d_h, antes='    ')
+certo(hl == '<dl class="horario__linhas"><div><dt>Segunda e terça</dt><dd>9:00–19:00</dd></div><div><dt>Quarta a sexta</dt><dd>10:00–19:00</dd></div>'
+      '<div><dt>Sábado</dt><dd>8:30–12:30 e 14:00–18:00</dd></div><div><dt>Domingo</dt><dd>Fechado</dd></div></dl>\n    <p class="horario__nota">Encerrado nos <strong>feriados</strong></p>',
+      '   «Segunda e terça» (dois), «Quarta a sexta» (três), dois períodos «8:30–12:30 e 14:00–18:00», e a nota por baixo', hl)
+certo(C('horario-linhas', horario_de({})) == '<dl class="horario__linhas"><div><dt>Segunda a domingo</dt><dd>Fechado</dd></div></dl>', '   tudo fechado: «Segunda a domingo · Fechado»')
+tl = C('telefones-linhas', antes='  ')
+certo(tl == '<p><a class="contacto__valor" href="tel:+351935218857">935 218 857</a> <small class="nota-chamada">(Chamada para a rede móvel nacional)</small></p>\n  '
+      '<p><a class="contacto__valor" href="tel:+351932948572">932 948 572</a> <small class="nota-chamada">(Chamada para a rede móvel nacional)</small></p>',
+      'telefones-linhas: os dois telefones, cada um com a nota da chamada', tl)
+certo(C('telefones-linhas', com_site(lambda s: s['contactos'].pop('telefone2'))).count('<p>') == 1, '   sem o segundo telefone: um')
+oo = C('orcamento-opcoes')
+certo(oo.count('<option>') == 11 and oo.startswith('<option>Pneus</option>') and oo.endswith('<option>Outro</option>') and '<option>Montagem &amp; Equilibragem</option>' in oo,
+      'orcamento-opcoes: «Pneus», os 9 serviços e «Outro»', oo[:200])
+certo(injetar('<a href="x" data-ap-href="como-chegar">') == '<a href="https://maps.app.goo.gl/7zmkjQksjeACTZBy6" data-ap-href="como-chegar">', 'como-chegar: o mapa do painel')
+sem_mapa = copy.deepcopy(EMPRESA); sem_mapa.pop('mapa')
+certo(injetar('<a href="x" data-ap-href="como-chegar">', dados(empresa=sem_mapa)) == injetar('<a href="x" data-ap-href="mapa-link">', dados(empresa=sem_mapa)).replace('mapa-link', 'como-chegar'),
+      '   sem mapa (ou mal escrito): a pesquisa pela morada, a mesma do mapa-link')
+hj = injetar('<div class="horario" data-horario="x" data-ap-attr="data-horario:horario">')
+certo('data-horario="{&quot;seg&quot;:[[&quot;09:00&quot;,&quot;19:00&quot;]],' in hj and '&quot;dom&quot;:[]}"' in hj, 'horario (atributo): os períodos de cada dia, em JSON escapado, para o «Aberto agora»', hj)
+dois = injetar('<i data-horario="x" data-ap-attr="data-horario:horario">', d_h)
+certo(json.loads(I.html.unescape(re.search(r'data-horario="([^"]*)"', dois).group(1))) == {'seg': [['09:00', '19:00']], 'ter': [['09:00', '19:00']], 'qua': [['10:00', '19:00']], 'qui': [['10:00', '19:00']],
+      'sex': [['10:00', '19:00']], 'sab': [['08:30', '12:30'], ['14:00', '18:00']], 'dom': []}, '   lido de volta: os sete dias, por ordem, com os dois períodos do sábado')
+# FR4: os textos do dono no limite — nada se parte.
+fr4 = com_site(lambda s: s['servicos'][0].update(titulo='Pneus & Jantes "já"'))
+lista4, grelha4, opcoes4 = C('servicos-lista', fr4), C('servicos-grelha', fr4), C('orcamento-opcoes', fr4)
+certo('?text=Ol%C3%A1%21%20Gostaria%20de%20um%20or%C3%A7amento%20para%3A%20Pneus%20%26%20Jantes%20%22j%C3%A1%22"' in lista4
+      and '<option>Pneus &amp; Jantes &quot;já&quot;</option>' in opcoes4 and '<span>Pneus &amp; Jantes &quot;já&quot;</span>' in grelha4 and '<h2 class="servico__nome">Pneus &amp; Jantes &quot;já&quot;</h2>' in lista4,
+      'FR4: um serviço «Pneus & Jantes "já"»: %26 e %22 na mensagem do WhatsApp, &amp; e &quot; na opção, na grelha e na lista', opcoes4[:200])
+for mau in ('Montagem!', 'Montagem', '', 'a' * 41, None, 5):
+    msg = falha_de(lambda: com_site(lambda s: s['servicos'][0].update(id=mau)))
+    certo(msg is not None and '«Serviços»' in msg, f'FR4: a referência de um serviço «{mau}» pára a publicação, e diz «Serviços»', msg or 'não parou')
+msg = falha_de(lambda: com_site(lambda s: s['servicos'][1].update(id=s['servicos'][0]['id'])))
+certo(msg is not None and '«Serviços»' in msg and 'montagem' in msg, '   e uma referência repetida também', msg or 'não parou')
+certo(falha_de(lambda: com_site(lambda s: s['servicos'][0].update(id='a' * 40))) is None, '   uma com 40 caracteres passa')
 
 # =============================================================================
 secao('as variantes')
@@ -322,7 +429,8 @@ certo(injetar('<button data-map-embed="x" data-ap-attr="data-map-embed:mapa-embe
 certo(A('ral-url') == '<a href="https://www.cniacc.pt" data-ap-href="ral-url">t</a>' and A('livro-reclamacoes') == '<a href="https://www.livroreclamacoes.pt/inicio" data-ap-href="livro-reclamacoes">t</a>', 'ral-url e livro-reclamacoes')
 certo(injetar("<a data-ap-href='tel' class=x href='y'>") == "<a data-ap-href='tel' class=x href='tel:+351935218857'>", 'atributo em qualquer ordem e com aspas simples')
 certo(injetar('<meta name="ap:whatsapp" content="x" data-ap-meta /><meta name="ap:telefone" content="y" data-ap-meta />') == '<meta name="ap:whatsapp" content="351935218857" data-ap-meta /><meta name="ap:telefone" content="935 218 857" data-ap-meta />', 'as duas metas')
-certo(set(I.ATRIBUTOS) == {'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto', 'facebook', 'mapa-embed', 'mapa-link', 'ral-url', 'livro-reclamacoes'}, 'a lista dos atributos é a desta bateria')
+certo(set(I.ATRIBUTOS) == {'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto', 'facebook', 'mapa-embed', 'mapa-link', 'ral-url', 'livro-reclamacoes',
+                           'como-chegar', 'horario'}, 'a lista dos atributos é a desta bateria (com os da C: como-chegar e horario, na secção «os marcadores da C»)')
 
 # =============================================================================
 secao('o escape')
@@ -692,6 +800,68 @@ with tempfile.TemporaryDirectory() as tmp:
     certo(r5.returncode == 1 and 'Não há páginas' in r5.stderr, 'uma pasta sem páginas: sai com 1', r5.stderr.strip())
     r6 = subprocess.run([py, script, '--listas'], capture_output=True, text=True)
     certo(r6.returncode == 0 and json.loads(r6.stdout)['marcadores'] == I.MARCADORES, '--listas diz as listas fechadas, em JSON')
+
+# =============================================================================
+secao('--reservas: as páginas em bruto com o que a publicação lá escreveria')
+JSONLD_RE = re.compile(r'<script\b[^>]*data-ap-jsonld[^>]*>.*?</script>', re.S)
+ATU_RE = re.compile(r'<!--ap:atualizacao-->.*?<!--/ap:atualizacao-->', re.S)
+with tempfile.TemporaryDirectory() as tmp:
+    t = Path(tmp)
+    py = sys.executable
+    script = str(RAIZ / '.github' / 'injetar-conteudo.py')
+    for rel, texto in HTML.items():
+        (t / 'site' / rel).parent.mkdir(parents=True, exist_ok=True)
+        (t / 'site' / rel).write_text(texto, encoding='utf-8')
+    (t / 'site' / 'worker').mkdir()
+    (t / 'site' / 'worker' / 'fora.html').write_text('<p><!--ap:telefone-->x<!--/ap:telefone--></p>', encoding='utf-8')   # o filtro do paginasHtml: não é página
+    REPO = [str(RAIZ / 'data' / f) for f in ('site.json', 'empresa.json', 'settings.json')]
+    reservas = lambda *dados: subprocess.run([py, script, '--reservas', str(t / 'site'), *dados], capture_output=True, text=True)
+    paginas_agora = lambda: {rel: (t / 'site' / rel).read_text(encoding='utf-8') for rel in HTML}
+    # 1. Com os dados do repositório, as reservas de hoje já são o que a publicação escreve.
+    r0 = reservas(*REPO)
+    certo(r0.returncode == 0 and paginas_agora() == HTML and 'nada a mudar' in r0.stdout, 'com os dados do repositório, as páginas de hoje ficam como estão (as reservas já são o que a publicação escreve)', (r0.stdout + r0.stderr)[-600:])
+    # 2. Com a frase do rodapé mudada, a reserva nova em todas as páginas que a têm.
+    novo = copy.deepcopy(SITE); novo['textos']['rodape']['frase'] = 'Frase nova do rodapé, de **ensaio** & "aspas".'
+    (t / 'site.json').write_text(json.dumps(novo, ensure_ascii=False), encoding='utf-8')
+    r1 = reservas(str(t / 'site.json'), *REPO[1:])
+    depois = paginas_agora()
+    com_rodape = [rel for rel in HTML if '<!--ap:rodape-frase-->' in HTML[rel]]
+    nova = '<!--ap:rodape-frase-->Frase nova do rodapé, de <strong>ensaio</strong> &amp; "aspas".<!--/ap:rodape-frase-->'
+    certo(r1.returncode == 0 and len(com_rodape) >= 2 and all(nova in depois[rel] for rel in com_rodape) and all(f'{rel}: rodape-frase' in r1.stdout for rel in com_rodape),
+          f'a frase do rodapé mudada: a reserva nova nas {len(com_rodape)} páginas que a têm, e diz em cada uma o que mudou', (r1.stdout + r1.stderr)[-600:])
+    certo(all(depois[rel] == HTML[rel] for rel in HTML if rel not in com_rodape), '   as outras páginas não mudam')
+    certo(all(depois[rel].replace(nova, '') == HTML[rel].replace(re.search(r'<!--ap:rodape-frase-->.*?<!--/ap:rodape-frase-->', HTML[rel], re.S).group(0), '') for rel in com_rodape),
+          '   e nas que mudam, só isso muda')
+    certo(all(depois[rel].count('senao-->') == HTML[rel].count('senao-->') for rel in HTML) and 'Enquanto não abre, peça os seus pneus por telefone ou WhatsApp.' in depois['loja.html']
+          and '<!--ap:loja senao-->' in depois['loja.html'], '   o número de «senão» é o mesmo, e o ramo «Brevemente» da loja continua lá (as variantes ficam com os dois ramos)')
+    certo(all(JSONLD_RE.findall(depois[rel]) == JSONLD_RE.findall(HTML[rel]) and ATU_RE.findall(depois[rel]) == ATU_RE.findall(HTML[rel]) for rel in HTML),
+          '   o JSON-LD e a «Última atualização» ficam byte a byte')
+    r2 = reservas(str(t / 'site.json'), *REPO[1:])
+    certo(r2.returncode == 0 and paginas_agora() == depois and 'nada a mudar' in r2.stdout, '   correr outra vez não muda nada', r2.stdout[-300:])
+    certo((t / 'site' / 'worker' / 'fora.html').read_text(encoding='utf-8') == '<p><!--ap:telefone-->x<!--/ap:telefone--></p>', '   e uma página dentro de worker/ não é tocada (o filtro do paginasHtml)')
+    # 3. Num ramo que a publicação tira, um marcador sem dados fica como está; e um dado mau pára sem escrever nada.
+    s_dev = copy.deepcopy(SETTINGS_DO_REPOSITORIO); s_dev.setdefault('returns', {})['return_cost_eur'] = None
+    (t / 'settings.json').write_text(json.dumps(s_dev, ensure_ascii=False), encoding='utf-8')
+    r3 = reservas(str(t / 'site.json'), REPO[1], str(t / 'settings.json'))
+    certo(r3.returncode == 0 and paginas_agora() == depois, '   sem o custo de devolução (o ramo dele sai na publicação): passa, e a reserva dele fica', (r3.stdout + r3.stderr)[-300:])
+    mau = copy.deepcopy(novo); mau['textos']['rodape']['frase'] = 'Frase *sem par'
+    (t / 'mau.json').write_text(json.dumps(mau, ensure_ascii=False), encoding='utf-8')
+    r4 = reservas(str(t / 'mau.json'), *REPO[1:])
+    certo(r4.returncode == 1 and 'ERRO' in r4.stderr and paginas_agora() == depois, '   um * sem par: sai com 1, e não escreve página nenhuma', r4.stderr[-300:])
+    # 4. Uma página nova, com «x» nos marcadores da C: --reservas preenche-a como a publicação.
+    nova_pagina = ('<h1><!--ap:capa-titulo-->x<!--/ap:capa-titulo--></h1>\n  <ul><!--ap:servicos-grelha-->x<!--/ap:servicos-grelha--></ul>\n'
+                   '<div class="horario" data-horario="x" data-ap-attr="data-horario:horario"><!--ap:horario-linhas-->x<!--/ap:horario-linhas--></div>'
+                   '<a href="x" data-ap-href="como-chegar">Como chegar</a><!--ap:loja se=aberta-->A<!--ap:loja senao--><a href="tel:1" data-ap-href="tel"><!--ap:telefone-->x<!--/ap:telefone--></a><!--/ap:loja-->')
+    (t / 'site' / 'nova.html').write_text(nova_pagina, encoding='utf-8')
+    r5 = reservas(*REPO)
+    escrita = (t / 'site' / 'nova.html').read_text(encoding='utf-8')
+    d_rep5 = dados(settings=SETTINGS_DO_REPOSITORIO)
+    certo(r5.returncode == 0 and 'nova.html: @como-chegar, @horario, @tel, capa-titulo, horario-linhas, servicos-grelha, telefone\n' in r5.stdout
+          and 'x<!--/ap:' not in escrita and visivel(so_o_ramo(escrita, d_rep5.loja_aberta)) == visivel(I.injetar_html(nova_pagina, d_rep5, 'nova.html')),
+          'uma página nova com «x» nos marcadores: --reservas preenche-os como a publicação, e diz quais', (r5.stdout + r5.stderr)[-400:])
+    certo(visivel(so_o_ramo(escrita, False)) == visivel(I.injetar_html(nova_pagina, dados(settings={**SETTINGS, 'shop': {'mode': 'brevemente'}}), 'nova.html'))
+          and visivel(so_o_ramo(escrita, True)) == visivel(I.injetar_html(nova_pagina, dados(settings=SETTINGS), 'nova.html')),
+          '   e cada ramo da loja, tirado o outro, é o que a publicação escreve nesse estado')
 
 # =============================================================================
 secao('A3 — injetar-imagens.py: uma foto do telemóvel «deitada» sai direita')

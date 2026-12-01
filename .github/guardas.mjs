@@ -62,6 +62,10 @@ export const MARCADORES = [
   'horario', 'servicos', 'servicos-frase', 'marcas', 'marcas-chip',
   'topo-sobretitulo', 'topo-titulo', 'topo-frase', 'topo-destaques',
   'sobre-titulo', 'sobre-texto', 'sobre-pontos', 'contactos-frase', 'rodape-frase',
+  // A aparência C (dez 2026): a capa, os pneus, as marcas, os serviços, Visite-nos e os Contactos.
+  'capa-sobretitulo', 'capa-titulo', 'capa-frase', 'pneus-novos', 'pneus-seminovos', 'marcas-faixa',
+  'servicos-grelha', 'servicos-lista', 'visita-frase', 'visita-factos', 'horario-linhas', 'telefones-linhas',
+  'orcamento-opcoes',
   // O dono muda os portes, os prazos e o custo de devolução: os Termos acompanham-nos.
   'portes', 'devolucao', 'custo-devolucao', 'prazo-entrega', 'prazo-maximo',
   'ral', 'facebook',
@@ -76,6 +80,8 @@ export const VARIANTES = { portes: 'a-combinar', devolucao: 'loja-paga', faceboo
 export const ATRIBUTOS = [
   'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto',
   'facebook', 'mapa-embed', 'mapa-link', 'ral-url', 'livro-reclamacoes',
+  // A aparência C: «Como chegar» (o mapa do painel) e o horário para o «Aberto agora».
+  'como-chegar', 'horario',
 ];
 /* As metas que o JS lê (catalog.js, main.js, checkout.js, obrigado.js). Exigem-se
    em TODAS as páginas quando o site.json é obrigatório (OBRIGATORIOS, desde o
