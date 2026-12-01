@@ -24,40 +24,41 @@ se usa.
 
 ## Os ecrãs
 
-- **Início** — o que pede atenção: os pagamentos desligados, uma publicação que falhou, as
-  encomendas por tratar, os produtos tirados de venda e os pneus à espera da etiqueta.
-- **Encomendas** — «Por tratar», «Pagas», «Todas» e «Tentativas». Na ficha de cada uma: o
-  cliente, os artigos e o pagamento; marcar **Preparada**, **Enviada** ou **Levantada**,
-  **Faturada** e a **nota de crédito** (com o n.º de seguimento dos CTT, da fatura ou da nota,
-  se quiser); uma nota interna; **«Baixar o stock»**; e **«Abrir na Stripe»**, para reembolsos
-  e contestações.
-- **Produtos** — pesquisar, filtrar, **«Novo produto»** e **«Ordenar»**. Na ficha: nome,
-  categoria, marca e medida; preço e stock; a fotografia; a **etiqueta UE** (pneus novos) ou o
-  DOT, o sulco e a garantia (pneus seminovos); **«À venda online»**, o **«Destaque»** (a etiqueta
-  «Destaque» no cartão da loja) e **«Sob consulta»**; duplicar e apagar.
-- **Loja online** — o interruptor dos **pagamentos online** (para uma emergência), o texto do
-  pagamento, o levantamento na loja, os portes, a montagem, os prazos de entrega e as
-  devoluções. O checkout, os Termos e condições e os emails das encomendas acompanham.
-- **Contactos e horário** — os telefones, o WhatsApp, o email, o Facebook e o horário de cada
-  dia.
-- **Serviços** — os serviços da oficina: na página Serviços (com o texto, cada um ao WhatsApp) e
-  no início (só o nome), pela ordem em que aparecem.
-- **Textos do site** — a capa (o sobretítulo, as três linhas do título e a frase), as linhas dos
-  pneus Novos e Seminovos, a frase da oficina, «Visite-nos» (o título, a frase e os factos), a
-  frase dos Contactos, a do rodapé, e as marcas que passam na faixa preta. O **negrito** e o
-  *itálico* escrevem-se com asteriscos.
-- **Fotografias do site** — a fila de fotografias da capa, as dos pneus novos e seminovos, a de
-  «Visite-nos», a fila da página Serviços e a da Loja (enquanto está em «Brevemente»). Nas filas
-  (de 3 a 12) junta-se, troca-se e tira-se.
-- **Dados da empresa** — o nome, o NIF, a morada, o mapa, a resolução de litígios e o Livro de
-  Reclamações. As páginas legais acompanham.
-- **Publicação** — se o que gravou já chegou ao site, porque é que uma publicação parou e,
-  quando faz sentido, **«Publicar outra vez»**.
-- **Ajuda** — as perguntas mais comuns, com a resposta.
-- **Conta** — sair neste aparelho ou em todos, e o registo do que se fez no painel.
+Cada ecrã arruma-se em gavetas: fechadas, cada uma diz numa linha o que tem; abre-se a que se quer.
 
-As fotografias do telemóvel servem: o painel reduz-as e tira-lhes a localização antes de as
-enviar.
+- **Início** — o que pede atenção: os pagamentos desligados, a loja em «Brevemente», uma
+  publicação que falhou, as encomendas por tratar, «+ Novo produto», o estado do site e os
+  lembretes (os pneus à espera da etiqueta).
+- **Encomendas** — «Todas» (as do mês) e «Por tratar». Na ficha de cada uma, primeiro o que falta
+  fazer: **Preparada**, **Enviada** ou **Levantada**, **Faturada** e a **nota de crédito** (com o
+  n.º de seguimento dos CTT, da fatura ou da nota, se quiser); depois o cliente, a entrega, os
+  artigos e o pagamento; uma nota interna; **«Baixar o stock»**; e **«Abrir na Stripe»**, para
+  reembolsos e contestações.
+- **Produtos** — por categoria, um produto por linha; procurar, filtrar e **«+ Novo produto»**; a
+  ordem muda-se a arrastar. Na ficha: **«À venda online»** e **«Destaque na loja»** em cima; o nome,
+  a categoria, a marca e a medida; o preço e o stock; a fotografia; a **etiqueta UE** (pneus novos)
+  ou o DOT, o sulco e a garantia (pneus seminovos); duplicar e apagar.
+- **Loja online** — em cima, a loja no site (aberta ou em «Brevemente») e os **pagamentos online**
+  (para uma emergência); depois o checkout, os portes, a montagem, os prazos de entrega, as
+  devoluções e as fotografias da Loja em «Brevemente». O checkout, os Termos e condições e os
+  emails das encomendas acompanham.
+- **Página inicial** — a capa (a linha por cima do título, as três linhas do título, até 45
+  caracteres cada, a frase e as fotografias que passam por baixo das marcas), as marcas da faixa
+  preta, os pneus Novos e Seminovos (a linha e a fotografia de cada) e «Visite-nos» (o título, a
+  frase, os factos e a fotografia). O **negrito** e o *itálico* escrevem-se com asteriscos.
+- **Serviços** — a frase e as fotografias da página Serviços, e os serviços da oficina (na página
+  Serviços, no início e no pedido de orçamento), pela ordem em que aparecem.
+- **Contactos e empresa** — os telefones e o WhatsApp, o email e o Facebook, o horário de cada dia,
+  o nome e o NIF da empresa, a morada, o mapa, a resolução de litígios e o Livro de Reclamações, e
+  as frases da página Contactos e do rodapé. As páginas legais acompanham.
+- **Publicação** — se o que gravou já chegou ao site, porque é que uma publicação parou e, quando
+  faz sentido, **«Publicar outra vez»**.
+- **Conta** — sair neste aparelho ou em todos, o histórico do que se fez no painel, e o contacto do
+  Renato.
+
+Nas fotografias, a ordem muda-se a arrastar, e tocar numa abre **«Trocar»**, **«Tirar»** e a
+descrição. As fotografias do telemóvel servem: o painel reduz-as e tira-lhes a localização antes de
+as enviar.
 
 ## Encomendas e faturação
 
@@ -68,4 +69,4 @@ O dia a dia das encomendas — a fatura no mesmo dia, os estados, os reembolsos 
 
 Tudo o que está acima trata-se no painel, sem ninguém. Se o painel ou o site avariarem — uma
 mensagem de erro que não passa, uma página que não abre —, o contacto do Renato está na
-**Ajuda** do painel, depois de entrar.
+**Conta** do painel, depois de entrar.
