@@ -834,6 +834,9 @@ a.contacto__valor:hover { text-decoration: underline; text-decoration-thickness:
 .rodape__legais a { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; color: var(--cinza-rodape); text-decoration: none; }
 .rodape__legais a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 .rodape__legais svg { width: 17px; height: 17px; }
+/* O Livro (a peça da legal-comum vem com nowrap): num telemóvel estreito (320 px), a coluna das legais tem ~100 px
+   e «Livro de Reclamações» parte em duas linhas, como no retrato — sem isto empurrava as legais 39 px para fora */
+.rodape__legais .lr-discreto { white-space: normal; }
 @media (max-width: 599px) {
   .rodape__base { font-size: 13px; gap: 8px 14px; }
   .rodape__legais { flex-direction: column; align-items: flex-end; gap: 2px; }

@@ -1600,6 +1600,44 @@ try {
   }
 
   /* ================================================================== */
+  secao('a aparência C: um só cabeçalho e um só rodapé (os de servicos.html, em todas as páginas da C)');
+  /* Onze cópias do cabeçalho e do rodapé: em cada página com o cabeçalho da C, o <header class="topo"> e o
+     <footer class="rodape">, normalizados, são os de servicos.html. Normalizar = sem o aria-current da página atual,
+     os href/src sem ../ nem / à frente (as legais estão numa pasta, a 404 usa caminhos absolutos), a ligação ao início
+     como ./, e o carrinho do cabeçalho em branco (só existe onde o cart.js carrega). A Tarefa 11 passa a exigi-lo em
+     todas as páginas. */
+  {
+    const paginas = G.paginasHtml(RAIZ);
+    const CAB = /<header class="topo"[\s\S]*?<\/header>/;
+    const ROD = /<footer class="rodape"[\s\S]*?<\/footer>/;
+    const normal = (t) => (t == null ? null : t
+      .replace(/ aria-current="page"/g, '')
+      .replace(/<!--ap:loja se=aberta--><button class="topo__icone nav__cart"[\s\S]*?<\/button><!--ap:loja senao--><!--\/ap:loja-->/g, '<!--ap:loja se=aberta--><!--ap:loja senao--><!--/ap:loja-->')
+      .replace(/\b(href|src)="(?:\.\.\/)+/g, '$1="')
+      .replace(/\b(href|src)="\/(?!\/)/g, '$1="')
+      .replace(/\bhref=""/g, 'href="./"'));
+    const peca = (rel, re) => normal((ler(rel).match(re) || [null])[0]);
+    const daC = paginas.filter((p) => /<header class="topo"/.test(ler(p)));
+    const cab = existsSync(join(RAIZ, 'servicos.html')) ? peca('servicos.html', CAB) : null;
+    const rod = existsSync(join(RAIZ, 'servicos.html')) ? peca('servicos.html', ROD) : null;
+    certo(daC.includes('servicos.html') && cab && rod, `a servicos.html tem o cabeçalho e o rodapé da C (as páginas da C: ${daC.join(', ')})`);
+    const outros = daC.filter((p) => peca(p, CAB) !== cab || peca(p, ROD) !== rod);
+    certo(cab && outros.length === 0, '   e todas as páginas da C têm os mesmos (tirando a página atual, os caminhos e o carrinho)', outros.join(', '));
+    const umDeCada = daC.filter((p) => (ler(p).match(/<header\b[^>]*class="topo"/g) || []).length !== 1 || (ler(p).match(/<footer\b[^>]*class="rodape"/g) || []).length !== 1
+      || (ler(p).match(/class="topo__riscas"/g) || []).length !== 1);
+    certo(daC.length > 0 && umDeCada.length === 0, '   um só cabeçalho (com as riscas) e um só rodapé em cada uma', umDeCada.join(', '));
+    const comCarrinho = daC.filter((p) => /data-cart-open/.test(ler(p)));
+    certo(comCarrinho.every((p) => !p.includes('/') && !['checkout.html', 'obrigado.html', '404.html'].includes(p)),
+      '   o carrinho só nas páginas da raiz onde o cart.js carrega (nunca no checkout, no obrigado, na 404 nem nas legais)', comCarrinho.join(', '));
+    const s = existsSync(join(RAIZ, 'servicos.html')) ? ler('servicos.html') : '';
+    certo(/<nav class="topo__nav"[\s\S]*?<a href="servicos\.html" aria-current="page">/.test(s) && /<ul class="menu__lista"[\s\S]*?<a href="servicos\.html" aria-current="page">/.test(s)
+      && (s.match(/aria-current="page"/g) || []).length === 2, '   na servicos.html, «Serviços» marcado como a página atual (no cabeçalho e no menu do telemóvel)');
+    certo(/<img src="assets\/img\/logo-1200\.png" width="1200" height="543" alt="Armazém dos Pneus">/.test(cab || '') && /<img src="assets\/img\/logo-branco-1200\.png" width="1200" height="543" alt="Armazém dos Pneus"/.test(rod || '')
+      && !/Gestão|backoffice/.test(rod || '') && !/NIF|<!--ap:denominacao-->|<!--ap:email-->|<!--ap:morada/.test(rod || ''),
+      '   o logótipo original no cabeçalho e o de letras brancas no rodapé; o rodapé sem «Gestão» nem a firma, o NIF, o email ou a morada');
+  }
+
+  /* ================================================================== */
   secao('o pages.yml: quem tem o quê');
   const construir = jobDoYaml('construir'); const publicar = jobDoYaml('publicar'); const avisar = jobDoYaml('avisar');
   /* Achado L8-07: as actions iam por etiquetas móveis (v3, v4) — a do job
@@ -1858,6 +1896,7 @@ esac
         const redirects = readFileSync(join(pub, '_site', '_redirects'), 'utf8').split('\n');
         certo(!existsSync(join(pub, '_site', 'admin')) && redirects.includes('/admin https://backoffice.armazemdospneus.pt/ 301') && redirects.includes('/admin/* https://backoffice.armazemdospneus.pt/ 301'),
           'a _site publicada não tem a página do Pages CMS (admin/), e o /admin reencaminha para o painel');
+        certo(redirects.includes('/servicos /servicos.html 301'), 'o /servicos (sem .html) reencaminha para a página Serviços (301)', redirects.filter((l) => /servicos/.test(l)).join(' | '));
         /* O _headers: um ano de cache para cada fotografia reduzida (o nome muda
            quando ela muda) e um dia para cada letra — uma regra por ficheiro, e
            não «opt/*», que dava o ano também à 404 de um nome que não existe. A

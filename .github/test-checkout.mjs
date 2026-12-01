@@ -405,6 +405,40 @@ try {
     await ctx.close();
   }
 
+  /* ============================================================ 6b */
+  /* FR2 (a aparência C, dez 2026): com a loja aberta, o carrinho do cabeçalho também nas páginas novas da raiz. */
+  for (const pagina of ['servicos.html']) {
+    secao(`a loja aberta: o carrinho do cabeçalho em ${pagina}`);
+    const w = novoWorker(BASE);
+    const carrinho = noCarrinho(publicado, [JANTE, 1], [SEMI_CONTI, 1]);
+    for (const [largura, altura] of [[1280, 900], [375, 812]]) {
+      const { ctx, page, fora, erros } = await novaPagina(BASE, w, { largura, altura });
+      await page.goto(`${BASE}/${pagina}`);
+      await page.evaluate((c) => localStorage.setItem('ap-cart-v2', JSON.stringify(c)), carrinho);
+      await page.goto(`${BASE}/${pagina}`);
+      await page.waitForFunction(() => { const c = document.querySelector('[data-cart-count]'); return c && !c.hidden; }, null, { timeout: 5000 }).catch(() => {});
+      const conta = await page.evaluate(() => document.querySelector('[data-cart-count]')?.textContent.trim() ?? null);
+      certo(conta === '2', `${pagina} a ${largura}: o contador do cabeçalho diz 2 (uma jante e um pneu seminovo)`, conta);
+      await page.click('[data-cart-open]');
+      await page.waitForSelector('#cart.is-open', { timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(350);
+      const g = await page.evaluate(() => {
+        const p = document.querySelector('#cart .cart__panel'); const r = p ? p.getBoundingClientRect() : null;
+        return {
+          aberta: !!document.querySelector('#cart.is-open'), itens: document.querySelectorAll('#cart-body .citem').length,
+          finalizar: document.querySelector('#cart-foot .cart__checkout')?.getAttribute('href') ?? null,
+          dentro: !!r && r.left >= -1 && r.right <= document.documentElement.clientWidth + 1 && r.width > 0,
+        };
+      });
+      certo(g.aberta && g.itens === 2 && g.finalizar === 'checkout.html' && g.dentro, `${pagina} a ${largura}: [data-cart-open] abre a gaveta, dentro do ecrã, com os 2 artigos e «Finalizar encomenda» → checkout.html`, g);
+      await page.click('#cart-foot [data-clear]');
+      const ver = await page.evaluate(() => { const a = document.querySelector('#cart-body .cart__empty a'); return a ? [a.textContent.trim(), a.getAttribute('href')] : null; });
+      certo(JSON.stringify(ver) === '["Ver pneus","loja.html#loja"]', `${pagina} a ${largura}: com o carrinho vazio, «Ver pneus» leva à loja (loja.html#loja)`, ver);
+      certo(fora.length === 0 && erros.length === 0, `${pagina} a ${largura}: nenhum pedido para fora e nenhum erro na consola`, [...fora, ...erros]);
+      await ctx.close();
+    }
+  }
+
   /* ============================================================ 7 */
   secao('a loja em «Brevemente» (shop.mode): um carrinho guardado no browser não aparece nem chega ao checkout');
   {
@@ -420,7 +454,7 @@ try {
     for (const [largura, altura] of [[1280, 900], [375, 812]]) {
       const { ctx, page, fora, erros } = await novaPagina(BASE_B, w, { largura, altura });
       await ctx.addInitScript((c) => { try { localStorage.setItem('ap-cart-v2', JSON.stringify(c)); } catch (e) { /* sem armazenamento */ } }, carrinho);
-      for (const pagina of ['index.html', 'loja.html', 'checkout.html']) {
+      for (const pagina of ['index.html', 'servicos.html', 'loja.html', 'checkout.html']) {
         await page.goto(`${BASE_B}/${pagina}`);
         await page.waitForLoadState('load');
         await page.waitForTimeout(300);
@@ -431,7 +465,7 @@ try {
           carrinho: localStorage.getItem('ap-cart-v2'),
         }));
         certo(v.loja === 0, `${pagina} a ${largura}: nenhum carrinho, contador, produto nem formulário`, v);
-        if (pagina !== 'index.html') {
+        if (pagina === 'loja.html' || pagina === 'checkout.html') {
           certo(JSON.stringify(v.titulo) === '["Brevemente"]' && v.botoes.length === 2 && v.botoes[0][0] === 'WhatsApp' && /^https:\/\/wa\.me\/351935218857\?text=/.test(v.botoes[0][1])
             && v.botoes[1][0] === 'Ligar 935 218 857' && v.botoes[1][1] === 'tel:+351935218857', `${pagina} a ${largura}: «Brevemente», com o WhatsApp e «Ligar 935 218 857»`, v);
         }

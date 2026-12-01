@@ -101,7 +101,8 @@
   function render() {
     if (!body) return;
     if (!items.length) {
-      body.innerHTML = '<div class="cart__empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 12.2a2 2 0 002 1.6h8.7a2 2 0 002-1.6L22 8H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><p>O seu carrinho está vazio.</p><a class="btn btn--primary" href="#loja" data-cart-close>Ver pneus</a></div>';
+      // «Ver pneus» vai à página da Loja: o carrinho também está nas páginas sem a secção #loja (Serviços, Contactos).
+      body.innerHTML = '<div class="cart__empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 12.2a2 2 0 002 1.6h8.7a2 2 0 002-1.6L22 8H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><p>O seu carrinho está vazio.</p><a class="btn btn--primary" href="loja.html#loja" data-cart-close>Ver pneus</a></div>';
       if (foot) { foot.hidden = true; foot.innerHTML = ''; }
       return;
     }

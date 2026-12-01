@@ -381,7 +381,8 @@ certo(all(x in ''.join(pub_aberta.values()) for x in LOJA_ABERTA), '   (e a loja
 TRES = ('Envios e portes', 'Devoluções e reembolsos', 'Cancelamento')
 certo(all(not any(x in rodape_de(t) for x in TRES) for t in pub_breve.values()) and all(all(x in rodape_de(t) for x in TRES) for t in pub_aberta.values()),
       'em Brevemente nenhum rodapé tem as três ligações da loja; com ela aberta, todos as têm')
-certo(all('Termos &amp; Condições' in rodape_de(t) for t in pub_breve.values()), '   e os Termos continuam em todos os rodapés')
+# Os Termos em todos os rodapés (o de antes diz «Termos &amp; Condições», o da C «Termos»): a ligação à página.
+certo(all('termos.html"' in rodape_de(t) for t in pub_breve.values()), '   e os Termos continuam em todos os rodapés')
 WA_BREVE = 'href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Queria%20saber%20o%20pre%C3%A7o%20de%20uns%20pneus."'
 for rel in ('loja.html', 'checkout.html'):
     m = main_de(pub_breve[rel])
@@ -399,6 +400,19 @@ for rel in ('index.html', 'loja.html'):
     for onde, re_nav in (('cabeçalho', r'<nav class="nav__primary".*?</nav>'), ('menu do telemóvel', r'<nav class="mobile-menu__nav".*?</nav>'), ('rodapé', r'<nav class="footer__col".*?</nav>')):
         nav = re.search(re_nav, pub_breve[rel], re.S).group(0)
         certo(re.search(r'<a href="loja\.html"[^>]*>(?:<span>0\d</span> )?Loja ' + ETIQUETA + '</a>', nav) is not None, f'{rel} em Brevemente, {onde}: «Loja» com a etiqueta', nav[:200])
+# As páginas da C (dez 2026): «Loja» com a etiqueta no cabeçalho, no menu do telemóvel e no rodapé; com a loja aberta,
+# o carrinho no cabeçalho, a gaveta e o cart.js (só nas páginas da raiz, onde o cart.js carrega).
+ETIQUETA_C = re.escape('<span class="etiqueta">Brevemente</span>')
+for rel in ('servicos.html',):
+    for onde, re_nav in (('cabeçalho', r'<nav class="topo__nav".*?</nav>'), ('menu do telemóvel', r'<div class="menu" id="menu".*?</nav>'), ('rodapé', r'<nav class="rodape__nav".*?</nav>')):
+        nav_b = (re.search(re_nav, pub_breve.get(rel, ''), re.S) or re.search(r'$', '')).group(0)
+        nav_a = (re.search(re_nav, pub_aberta.get(rel, ''), re.S) or re.search(r'$', '')).group(0)
+        certo(re.search(r'<a href="loja\.html"[^>]*>(?:<span class="rotulo">Loja</span>|Loja)' + ETIQUETA_C + '</a>', nav_b) is not None
+              and re.search(r'<a href="loja\.html"[^>]*>(?:<span class="rotulo">Loja</span>|Loja)</a>', nav_a) is not None,
+              f'{rel}, {onde}: «Loja» com a etiqueta «Brevemente» (e sem ela com a loja aberta)', nav_b[:200])
+    a = pub_aberta.get(rel, '')
+    certo(all(x in a for x in ('data-cart-open', 'data-cart-count', 'id="cart"', 'assets/js/cart.js')) and 'assets/js/catalog.js' not in a,
+          f'{rel} com a loja aberta: o carrinho no cabeçalho, a gaveta e o cart.js (sem o catálogo)')
 certo(main_de(pub_breve['obrigado.html']) == main_de(pub_aberta['obrigado.html']), 'obrigado.html: o conteúdo é o mesmo nos dois estados (serve as encomendas já feitas)')
 certo('<a class="co-back" href="loja.html">← Loja</a>' in pub_breve['checkout.html'] and '<a class="co-back" href="loja.html">Loja →</a>' in pub_breve['obrigado.html'],
       'em Brevemente, os cabeçalhos do checkout e do obrigado deixam o «Continuar a comprar» e ligam à Loja')
