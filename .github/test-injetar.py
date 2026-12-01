@@ -911,6 +911,170 @@ if Image is not None:
               'uma fotografia estragada: pára sem rebentar, e diz em «Fotografias do site» qual (::error)', (r.stdout + r.stderr)[-400:])
 
 # =============================================================================
+secao('A3 — as filas e as fotografias soltas da aparência C, em qualquer página')
+# O contrato das páginas novas (plano da passagem, Tarefa 4): uma solta
+# <img data-img="<chave>" src="<reserva>" …> e uma fila <ul … data-img-lista="<chave>">
+# com <li> de reserva. As fotografias são feitas aqui pelo Pillow.
+IMAGENS = str(RAIZ / '.github' / 'injetar-imagens.py')
+if Image is not None:
+    def correr_imagens(raiz, content):
+        (raiz / 'content.json').write_text(json.dumps(content), encoding='utf-8')   # \uXXXX: também a metade de um emoji
+        return subprocess.run([sys.executable, IMAGENS, str(raiz), str(raiz / 'content.json')], capture_output=True, text=True)
+
+    def tamanho(raiz, src):
+        with Image.open(raiz / re.sub(r'^(?:\.\./|/)+', '', src)) as im:
+            return im.size
+
+    def imgs(texto):
+        """[(src, width, height, alt, loading)] de cada <img> do texto, por ordem."""
+        out = []
+        for m in re.finditer(r'<img\b[^>]*>', texto):
+            a = I.atributos_da_tag(m.group(0))
+            out.append((a.get('src'), a.get('width'), a.get('height'), a.get('alt'), a.get('loading')))
+        return out
+
+    def fila_de(texto, chave):
+        m = re.search(r'<ul\b[^>]*data-img-lista="' + re.escape(chave) + r'"[^>]*>(.*?)</ul>', texto, re.S)
+        return m.group(1) if m else None
+
+    RESERVA = '''<!doctype html>
+<script type="application/ld+json" data-ap-jsonld>{"@graph":[{"@id":"https://armazemdospneus.pt/#business","image":["https://armazemdospneus.pt/assets/uploads/fotos/fachada.jpg","https://armazemdospneus.pt/assets/uploads/fotos/corredor.jpg"]},{"@id":"https://armazemdospneus.pt/","primaryImageOfPage":"https://armazemdospneus.pt/assets/uploads/fotos/fachada.jpg"}]}</script>
+<div class="fila" data-fila>
+    <ul class="fila__lista" role="list" tabindex="0" aria-label="Fotografias do Armazém dos Pneus" data-img-lista="capa">
+      <li><img src="assets/uploads/fotos/fachada.jpg" width="1050" height="1400" alt="A fachada" decoding="async"></li>
+      <li><img src="assets/uploads/fotos/r1.jpg" width="1400" height="1050" alt="R1" decoding="async"></li>
+      <li><img src="assets/uploads/fotos/r2.jpg" width="1400" height="1050" alt="R2" decoding="async"></li>
+      <li><img src="assets/uploads/fotos/r3.jpg" width="1400" height="1050" alt="R3" loading="lazy" decoding="async"></li>
+    </ul>
+</div>
+<img class="visita__foto" data-img="sobre" src="assets/uploads/fotos/corredor.jpg" width="1050" height="1400" alt="O corredor" loading="lazy" decoding="async">
+<img data-img="pneus-novos" src="assets/uploads/fotos/r3.jpg" alt="Pneus novos" loading="lazy">
+<ul class="fila__lista" data-img-lista="servicos">
+  <li><img src="assets/uploads/fotos/r1.jpg" width="1400" height="1050" alt="S1"></li>
+  <li><img src="assets/uploads/fotos/r2.jpg" width="1400" height="1050" alt="S2"></li>
+</ul>
+'''
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / 'assets' / 'uploads' / 'fotos').mkdir(parents=True)
+        (t / 'legal').mkdir()
+
+        def foto(nome, w, h, cor=(200, 30, 30)):
+            Image.new('RGB', (w, h), cor).save(t / 'assets' / 'uploads' / nome, 'JPEG', quality=90)
+            return '/assets/uploads/' + nome
+        for i, nome in enumerate(('fachada', 'corredor', 'r1', 'r2', 'r3')):
+            foto(f'fotos/{nome}.jpg', 1400, 1050, (10 * i, 80, 120))
+        alta, larga, pequena = foto('alta.jpg', 1500, 2000), foto('larga.jpg', 4000, 1000), foto('pequena.jpg', 400, 300)
+        c0, c1, c2 = (foto(f'c{i}.jpg', 1400, 1050, (40 * i, 160, 60)) for i in range(3))
+        (t / 'index.html').write_text(RESERVA, encoding='utf-8')
+        (t / '404.html').write_text('<img data-img="sobre" src="/assets/uploads/fotos/corredor.jpg" width="1050" height="1400" alt="x">', encoding='utf-8')
+        (t / 'legal' / 'termos.html').write_text('<p>Sem fotografias.</p>', encoding='utf-8')
+        CONTEUDO = {'hero': {'image': c2}, 'capa': {'fotos': [{'image': c0, 'alt': 'Pneus & "jantes"'}, {'image': alta}, {'image': c1, 'alt': '  '}, {'image': larga}, {'image': pequena, 'alt': 'A pequena'}]},
+                    'sobre': {'image': alta}, 'pneus': {'novos': {'image': c1}}}
+        r = correr_imagens(t, CONTEUDO)
+        pub = (t / 'index.html').read_text(encoding='utf-8')
+        certo(r.returncode == 0 and 'verificado ✓' in r.stdout, 'corre sobre uma página com uma fila, duas soltas e uma fila sem chave', (r.stdout + r.stderr)[-500:])
+        capa = imgs(fila_de(pub, 'capa') or '')
+        certo(len(capa) == 5 and all(re.fullmatch(r'assets/uploads/opt/capa-[0-9a-f]{10}\.jpg', s or '') for s, *_ in capa),
+              'uma fila: um <li> por fotografia do content.json (5, onde a reserva tinha 4), reduzidas para assets/uploads/opt/capa-…', capa)
+        certo([x[4] for x in capa] == [None, None, None, 'lazy', 'lazy'] and (fila_de(pub, 'capa') or '').count('decoding="async"') == 5,
+              '   as 3 primeiras sem loading (estão no primeiro ecrã), as outras com loading="lazy"; todas com decoding="async"')
+        certo('\n      <li><img src="assets/uploads/opt/capa-' in pub and pub.count('\n      <li>') == 5 and '</li>\n    </ul>\n</div>' in pub,
+              '   com a indentação do 1.º <li> que lá estava, e o resto da página como estava')
+        certo(tamanho(t, capa[0][0]) == (1000, 750) and capa[0][1:3] == ('1000', '750'), '   reduzidas a 1000 px no lado maior, e o <img> diz o tamanho verdadeiro')
+        certo(capa[1][1:3] == ('750', '1000') and tamanho(t, capa[1][0]) == (750, 1000), 'FR1: uma fotografia 1500×2000 numa fila sai 750×1000 (ao alto, sem esticar)', capa[1])
+        certo(capa[3][1:3] == ('250', '1000')[::-1] and tamanho(t, capa[3][0]) == (1000, 250), 'FR1: uma panorâmica 4000×1000 numa fila sai 1000×250', capa[3])
+        certo(capa[4][1:3] == ('400', '300') and tamanho(t, capa[4][0]) == (400, 300), 'FR1: uma pequena (400×300) fica como é (nunca se aumenta)', capa[4])
+        sobre = [x for x in imgs(pub) if 'opt/sobre-' in (x[0] or '')]
+        certo(len(sobre) == 1 and sobre[0][1:3] == ('1050', '1400') and tamanho(t, sobre[0][0]) == (1050, 1400),
+              'FR1: a mesma 1500×2000 numa solta sai 1050×1400 (as soltas reduzem a 1400)', sobre)
+        certo(capa[0][3] == 'Pneus &amp; &quot;jantes&quot;' and 'alt="Pneus &amp; &quot;jantes&quot;"' in pub, 'o alt «Pneus & "jantes"» sai escapado', capa[0])
+        certo(capa[1][3] == capa[2][3] == 'Fotografia do Armazém dos Pneus' and capa[4][3] == 'A pequena' and sobre[0][3] == 'O Armazém dos Pneus, em Arada',
+              '   sem alt (ou só espaços), a frase do lugar; com ele, o do dono', [x[3] for x in capa] + [sobre[0][3]])
+        novos = re.search(r'<img data-img="pneus-novos"[^>]*>', pub).group(0)
+        certo(re.fullmatch(r'<img data-img="pneus-novos" src="assets/uploads/opt/pneus-novos-[0-9a-f]{10}\.jpg" alt="Pneus novos" loading="lazy" width="1400" height="1050">', novos) is not None,
+              'uma solta: o src, o width, o height e o alt (acrescentados quando faltam); o resto da etiqueta fica', novos)
+        certo('class="visita__foto" data-img="sobre" src="assets/uploads/opt/sobre-' in pub and 'loading="lazy" decoding="async">' in re.search(r'<img class="visita__foto"[^>]*>', pub).group(0),
+              '   e a ordem dos atributos e os que o injector não escreve ficam como estavam')
+        certo(fila_de(pub, 'servicos') == fila_de(RESERVA, 'servicos'), 'sem a chave no content.json (servicos): a fila fica como estava')
+        quatro = (t / '404.html').read_text(encoding='utf-8')
+        certo('src="/assets/uploads/opt/sobre-' in quatro and 'src="assets/uploads/opt/sobre-' in pub, 'o caminho fica como o da reserva: relativo no início, com a barra na 404 (que aparece em qualquer morada)', quatro)
+        certo((t / 'legal' / 'termos.html').read_text(encoding='utf-8') == '<p>Sem fotografias.</p>', '   e uma página sem fotografias não se toca')
+        jl = jsonld(pub)
+        n0 = next(n for n in jl['@graph'] if n['@id'].endswith('#business'))
+        w0 = next(n for n in jl['@graph'] if n['@id'] == 'https://armazemdospneus.pt/')
+        certo(n0['image'] == [f'https://armazemdospneus.pt/{capa[0][0]}', f'https://armazemdospneus.pt/{sobre[0][0]}'] and w0['primaryImageOfPage'] == f'https://armazemdospneus.pt/{capa[0][0]}',
+              'o JSON-LD: a 1.ª da capa e a do «sobre» trocadas no image e no primaryImageOfPage', json.dumps(jl)[:300])
+        opt = sorted(p.name for p in (t / 'assets' / 'uploads' / 'opt').iterdir())
+        certo(len(opt) == 7, f'cada fotografia (a um lado) reduz-se uma vez: {len(opt)} ficheiros (5 da capa, a alta a 1400 no «sobre», e a c1 a 1400 nos pneus novos)', opt)
+        certo(sum('hero' in x for x in opt) == 0, '   o «hero» do content.json não se reduz quando nenhuma página o usa')
+        antes = {p: p.read_text(encoding='utf-8') for p in (t / 'index.html', t / '404.html')}
+        r2 = correr_imagens(t, CONTEUDO)
+        certo(r2.returncode == 0 and all(p.read_text(encoding='utf-8') == x for p, x in antes.items()), 'correr outra vez sobre o resultado dá o mesmo', r2.stderr[-300:])
+        # A mesma fotografia, ao mesmo lado, em duas filas: um ficheiro só (com o nome do primeiro lugar).
+        (t / 'index.html').write_text(RESERVA, encoding='utf-8')
+        r3 = correr_imagens(t, {**CONTEUDO, 'servicos': {'fotos': [{'image': c0}, {'image': c1}, {'image': pequena}]}})
+        serv = imgs(fila_de((t / 'index.html').read_text(encoding='utf-8'), 'servicos') or '')
+        certo(r3.returncode == 0 and [s for s, *_ in serv] == [capa[0][0], capa[2][0], capa[4][0]] and [x[3] for x in serv] == ['Fotografia da oficina do Armazém dos Pneus'] * 3,
+              '   a mesma fotografia, ao mesmo lado, em duas filas: o mesmo ficheiro (e a frase de cada lugar)', serv)
+
+        # As paragens: cada uma com o lugar na mensagem, como ::error para o painel.
+        def para(desc, content, pagina=RESERVA, re_msg=''):
+            (t / 'index.html').write_text(pagina, encoding='utf-8')
+            r = correr_imagens(t, content)
+            ok = r.returncode == 1 and 'Traceback' not in r.stderr and re.search(r'^::error title=Fotografias do site::.*' + re_msg, r.stdout, re.M) is not None and f'ERRO: ' in r.stderr
+            certo(ok, desc, (r.stdout + r.stderr)[-300:])
+        para('data-img="nao-existe" → pára', CONTEUDO, RESERVA.replace('data-img="pneus-novos"', 'data-img="nao-existe"'), r'data-img="nao-existe" não é um lugar')
+        para('data-img-lista="nao-existe" → pára', CONTEUDO, RESERVA.replace('data-img-lista="servicos"', 'data-img-lista="nao-existe"'), r'data-img-lista="nao-existe" não é uma fila')
+        para('uma fila no data-img de uma solta → pára', CONTEUDO, RESERVA.replace('data-img="pneus-novos"', 'data-img="capa"'), r'data-img="capa" não é um lugar')
+        para('uma fila sem </ul> → pára', CONTEUDO, RESERVA.replace('</li>\n</ul>', '</li>\n'), r'não fecha com </ul>')
+        para('uma fila sem fotografias de reserva → pára', CONTEUDO, RESERVA.replace('\n  <li><img src="assets/uploads/fotos/r1.jpg" width="1400" height="1050" alt="S1"></li>\n  <li><img src="assets/uploads/fotos/r2.jpg" width="1400" height="1050" alt="S2"></li>', ''), r'não tem fotografias de reserva')
+        para('fila vazia no content.json → pára', {**CONTEUDO, 'capa': {'fotos': []}}, re_msg=r'As fotografias da capa: a fila está vazia')
+        para('uma fila que não é lista → pára', {**CONTEUDO, 'capa': {'fotos': 'x'}}, re_msg=r'não têm a forma certa')
+        para('uma fotografia da fila que não existe → pára, e diz qual', {**CONTEUDO, 'capa': {'fotos': [{'image': c0}, {'image': '/assets/uploads/nao-existe.jpg'}, {'image': c1}]}},
+             re_msg=r'A fotografia n\.º 2 da capa \(assets/uploads/nao-existe\.jpg\) não existe')
+        (t / 'assets' / 'uploads' / 'estragada.jpg').write_bytes(b'isto nao e um jpeg')
+        para('uma fotografia da fila que não se abre → pára, e diz qual', {**CONTEUDO, 'capa': {'fotos': [{'image': c0}, {'image': c1}, {'image': '/assets/uploads/estragada.jpg'}]}},
+             re_msg=r'A fotografia n\.º 3 da capa \(assets/uploads/estragada\.jpg\) não se consegue abrir')
+        para('uma solta que não se abre → pára, e diz qual', {**CONTEUDO, 'sobre': {'image': '/assets/uploads/estragada.jpg'}},
+             re_msg=r'A fotografia de «Visite-nos» \(assets/uploads/estragada\.jpg\) não se consegue abrir')
+        para('um item da fila sem fotografia → pára', {**CONTEUDO, 'capa': {'fotos': [{'image': c0}, {'alt': 'x'}, {'image': c1}]}}, re_msg=r'Falta a fotografia n\.º 2 da capa')
+        para('sem o «sobre» (obrigatório) → pára', {k: v for k, v in CONTEUDO.items() if k != 'sobre'}, re_msg=r'Falta a fotografia de «Visite-nos»')
+        para('o «hero» que uma página usa, em falta → pára', {k: v for k, v in CONTEUDO.items() if k != 'hero'}, RESERVA + '<img data-img="hero" src="assets/uploads/fotos/r1.jpg">', re_msg=r'Falta a fotografia do topo')
+        para('uma fotografia fora da _site («..») → pára', {**CONTEUDO, 'pneus': {'novos': {'image': '/assets/uploads/../../../etc/hosts'}}}, re_msg=r'não existe')
+        (t / 'index.html').write_text(RESERVA, encoding='utf-8')
+        r4 = correr_imagens(t, {**CONTEUDO, 'capa': {'fotos': [{'image': c0, 'alt': 'x\ud83d'}, {'image': c1}, {'image': pequena}]}})
+        certo(r4.returncode == 0 and imgs(fila_de((t / 'index.html').read_text(encoding='utf-8'), 'capa'))[0][3] == 'Fotografia do Armazém dos Pneus',
+              'uma descrição com metade de um emoji (as regras avisam): publica, com a frase do lugar', (r4.stdout + r4.stderr)[-300:])
+        lst = subprocess.run([sys.executable, IMAGENS, '--listas'], capture_output=True, text=True)
+        lugares = json.loads(lst.stdout)['lugares'] if lst.returncode == 0 else []
+        certo([(l['chave'], l['lado'], bool(l.get('legado'))) for l in lugares] == [('capa', 1000, False), ('pneus-novos', 1400, False), ('pneus-seminovos', 1400, False), ('sobre', 1400, False),
+                                                                                  ('servicos', 1000, False), ('loja', 1000, False), ('hero', 1400, True)],
+              '--listas: os seis lugares (filas a 1000 px, soltas a 1400) e o «hero» de antes, marcado legado', lst.stdout[:300])
+
+    # O início de hoje (o hero e o sobre), com o content.json do repositório: continua a correr.
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / 'index.html').write_text(HTML['index.html'], encoding='utf-8')
+        CONTEUDO_HOJE = json.loads(ler('data/content.json'))
+        for chave in ('hero', 'sobre'):
+            rel_foto = CONTEUDO_HOJE[chave]['image'].lstrip('/')
+            (t / rel_foto).parent.mkdir(parents=True, exist_ok=True)
+            (t / rel_foto).write_bytes((RAIZ / rel_foto).read_bytes())
+        r = correr_imagens(t, CONTEUDO_HOJE)
+        pub = (t / 'index.html').read_text(encoding='utf-8')
+        hero = re.search(r'<img data-img="hero"[^>]*>', pub).group(0)
+        sob = re.search(r'<img data-img="sobre"[^>]*>', pub).group(0)
+        a_h, a_s = I.atributos_da_tag(hero), I.atributos_da_tag(sob)
+        certo(r.returncode == 0 and re.fullmatch(r'assets/uploads/opt/hero-[0-9a-f]{10}\.jpg', a_h['src']) and re.fullmatch(r'assets/uploads/opt/sobre-[0-9a-f]{10}\.jpg', a_s['src'])
+              and (int(a_h['width']), int(a_h['height'])) == tamanho(t, a_h['src']) and (int(a_s['width']), int(a_s['height'])) == tamanho(t, a_s['src'])
+              and a_h['fetchpriority'] == 'high' and a_h['alt'] == 'Loja Armazém dos Pneus em Arada, Ovar' and a_s['alt'] == 'O Armazém dos Pneus, em Arada',
+              'o início de hoje, com o content.json do repositório: o hero e o sobre reduzidos, com o tamanho verdadeiro (o fetchpriority fica)', (r.stdout + r.stderr)[-400:])
+        n_h = negocio(pub)
+        certo(n_h['image'] == [f'https://armazemdospneus.pt/{a_h["src"]}', f'https://armazemdospneus.pt/{a_s["src"]}'] and 'assets/uploads/hero.jpg' not in pub and 'assets/uploads/about.jpg' not in pub,
+              '   e o JSON-LD aponta para as duas reduzidas (nada das de reserva)', json.dumps(n_h.get('image')))
+
+# =============================================================================
 secao('os Termos de 1 out 2026: a garantia dos seminovos (§6) e sem foro (§9)')
 # Decisões do dono: nos pneus seminovos (bens usados) a garantia é a de cada
 # artigo, nunca menos de 18 meses, e a redução é aceite expressamente antes da

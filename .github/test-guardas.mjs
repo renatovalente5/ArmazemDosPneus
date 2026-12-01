@@ -50,6 +50,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync, execFileSync } from 'node:child_process';
 import vm from 'node:vm';
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import * as R from './regras.mjs';
 import * as G from './guardas.mjs';
@@ -76,7 +77,10 @@ const correr = (cmd, args, opcoes = {}) => {
 
 const TEXTO = Object.fromEntries(Object.entries(R.FICHEIROS).map(([qual, rel]) => [qual, ler(rel)]));
 const HOJE = Object.fromEntries(Object.entries(TEXTO).map(([qual, t]) => [qual, JSON.parse(t)]));
-const UPLOADS = readdirSync(join(RAIZ, 'assets', 'uploads')).filter((f) => statSync(join(RAIZ, 'assets', 'uploads', f)).isFile());
+/* As fotografias do repositório, também as das pastas (assets/uploads/fotos/: as
+   verdadeiras que a aparência C usa de reserva), como caminhos relativos. */
+const listarUploads = (dir, pre = '') => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listarUploads(join(dir, e.name), `${pre}${e.name}/`) : e.isFile() ? [`${pre}${e.name}`] : []));
+const UPLOADS = listarUploads(join(RAIZ, 'assets', 'uploads'));
 const existeHoje = G.imagemExisteEm(RAIZ);
 
 /* Um site.json e um empresa.json completos, pela forma do §5.1 do plano (os
@@ -135,7 +139,7 @@ function repoDeEnsaio(dados, { html = {} } = {}) {
     writeFileSync(join(dir, rel), typeof v === 'string' ? v : R.serializar(v, qual === 'settings' ? '\n' : ''));
   }
   mkdirSync(join(dir, 'assets', 'uploads'), { recursive: true });
-  for (const f of UPLOADS) writeFileSync(join(dir, 'assets', 'uploads', f), '');
+  for (const f of UPLOADS) { mkdirSync(dirname(join(dir, 'assets', 'uploads', f)), { recursive: true }); writeFileSync(join(dir, 'assets', 'uploads', f), ''); }
   for (const [rel, texto] of Object.entries(html)) { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), texto); }
   return dir;
 }
@@ -960,6 +964,24 @@ try {
     const prep = ler('.github/preparar-site.sh');
     const iConteudo = prep.indexOf('.github/injetar-conteudo.py'); const iImagens = prep.indexOf('.github/injetar-imagens.py');
     certo(iConteudo > 0 && iImagens > iConteudo, 'o preparar-site.sh injecta o conteúdo ANTES das fotografias');
+    /* Os lugares das fotografias (a aparência C): os do injetar-imagens.py, tirado
+       o «hero» de antes (legado), são os FOTOS_DO_SITE das regras — a publicação
+       escreve o que o painel deixa escolher, e diz os mesmos nomes. */
+    const ri = spawnSync(PY, [join(RAIZ, '.github', 'injetar-imagens.py'), '--listas'], { encoding: 'utf8' });
+    let LI = null; try { LI = JSON.parse(ri.stdout).lugares; } catch { /* fica null */ }
+    const deLa = (LI || []).filter((l) => !l.legado).map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome]);
+    const daqui = R.FOTOS_DO_SITE.map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome]);
+    certo(ri.status === 0 && JSON.stringify(deLa) === JSON.stringify(daqui), 'as listas das fotografias são as mesmas no injetar-imagens.py e nas regras (chave, caminho, fila ou solta, e o nome)', `${JSON.stringify(deLa)} / ${JSON.stringify(daqui)} ${ri.stderr}`);
+    certo(Array.isArray(LI) && LI.filter((l) => l.legado).map((l) => l.chave).join() === 'hero' && LI.every((l) => l.lado === (l.lista ? 1000 : 1400)),
+      '   e só o «hero» é de antes; as filas reduzem a 1000 px, as soltas a 1400', JSON.stringify(LI));
+    /* As de reserva: as 22 fotografias verdadeiras do retrato da C, copiadas tal
+       e qual das do Facebook do cliente (assets/img/photos/). */
+    const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
+    const PASTA_FOTOS = join(RAIZ, 'assets', 'uploads', 'fotos');
+    const fotosC = existsSync(PASTA_FOTOS) ? readdirSync(PASTA_FOTOS) : [];
+    const originais = new Set(readdirSync(join(RAIZ, 'assets', 'img', 'photos')).filter((f) => f.endsWith('.jpg')).map((f) => sha(join(RAIZ, 'assets', 'img', 'photos', f))));
+    certo(fotosC.length === 22 && fotosC.every((f) => /^[a-z]+(?:-[a-z]+)*\.jpg$/.test(f) && originais.has(sha(join(PASTA_FOTOS, f)))) && !fotosC.includes('descarga-de-pneus.jpg'),
+      'assets/uploads/fotos/: as 22 de reserva, cada uma igual, byte a byte, a uma de assets/img/photos/ (e não a do camião com a matrícula)', fotosC.join(', '));
   }
 
   /* ================================================================== */
@@ -1760,15 +1782,29 @@ esac
         const redirects = readFileSync(join(pub, '_site', '_redirects'), 'utf8').split('\n');
         certo(!existsSync(join(pub, '_site', 'admin')) && redirects.includes('/admin https://backoffice.armazemdospneus.pt/ 301') && redirects.includes('/admin/* https://backoffice.armazemdospneus.pt/ 301'),
           'a _site publicada não tem a página do Pages CMS (admin/), e o /admin reencaminha para o painel');
+        /* O _headers: um ano de cache para cada fotografia reduzida (o nome muda
+           quando ela muda) e um dia para cada letra — uma regra por ficheiro, e
+           não «opt/*», que dava o ano também à 404 de um nome que não existe. A
+           Cloudflare aceita até 100; com as filas da C são mais fotografias. */
+        const headers = readFileSync(join(pub, '_site', '_headers'), 'utf8');
+        const blocos = {}; let atual = null;
+        for (const l of headers.split('\n')) { if (l.startsWith('/')) { atual = l.trim(); blocos[atual] = []; } else if (atual && l.trim()) blocos[atual].push(l.trim()); }
+        const regrasH = Object.keys(blocos);
+        const ficheirosDe = (pasta) => (existsSync(join(pub, '_site', pasta)) ? readdirSync(join(pub, '_site', pasta)).map((f) => `/${pasta}/${f}`).sort() : []);
+        const opt = ficheirosDe('assets/uploads/opt'); const letras = ficheirosDe('assets/fonts');
+        const comAno = regrasH.filter((p) => blocos[p].includes('Cache-Control: public, max-age=31536000, immutable')).sort();
+        const comDia = regrasH.filter((p) => blocos[p].includes('Cache-Control: public, max-age=86400')).sort();
+        certo(opt.length >= 2 && letras.length >= 1 && JSON.stringify(comAno) === JSON.stringify(opt) && JSON.stringify(comDia) === JSON.stringify(letras) && regrasH.length < 100,
+          `o _headers publicado tem uma regra por fotografia reduzida (${opt.length}, com um ano) e por letra (${letras.length}, com um dia), e menos de 100 (${regrasH.length})`, headers.slice(0, 400));
       }
 
       /* Achado L8-03: a guarda passa e a publicação pára depois (aqui, a
-         fotografia do topo existe mas não se abre). A mensagem tem de chegar
-         ao painel (::error) e à issue (o ficheiro que o job «avisar» lê). */
+         fotografia de «Visite-nos» existe mas não se abre). A mensagem tem de
+         chegar ao painel (::error) e à issue (o ficheiro que o job «avisar» lê). */
       const copia2 = join(TMP, 'repo-foto'); mkdirSync(copia2);
       for (const f of ficheiros) { mkdirSync(dirname(join(copia2, f)), { recursive: true }); copyFileSync(join(RAIZ, f), join(copia2, f)); }
       for (const f of ['.github/preparar-site.sh', '.github/preparar-cloudflare.sh']) execFileSync('chmod', ['+x', join(copia2, f)]);
-      writeFileSync(join(copia2, HOJE.content.hero.image.replace(/^\/+/, '')), 'isto não é uma fotografia');
+      writeFileSync(join(copia2, HOJE.content.sobre.image.replace(/^\/+/, '')), 'isto não é uma fotografia');
       const rt2 = join(TMP, 'runner-temp-2'); mkdirSync(rt2);
       const env2 = { RUNNER_TEMP: rt2, PATH: `${bin}:${process.env.PATH}` };
       const conf = correrPasso('Conferir o conteúdo', copia2, env2);
@@ -1776,7 +1812,7 @@ esac
       const ficheiroPrep = join(rt2, 'preparar.txt');
       const textoPrep = existsSync(ficheiroPrep) ? readFileSync(ficheiroPrep, 'utf8') : '';
       certo(conf.status === 0 && prepara.status !== 0, 'uma fotografia estragada: a guarda passa e o «Preparar…» pára (o pipe não esconde a falha)', `${conf.status}/${prepara.status}`);
-      certo(/^::error title=Fotografias do site::A fotografia do topo .* não se consegue abrir/m.test(prepara.out) && /^ERRO: A fotografia do topo/m.test(textoPrep),
+      certo(/^::error title=Fotografias do site::A fotografia de «Visite-nos» .* não se consegue abrir/m.test(prepara.out) && /^ERRO: A fotografia de «Visite-nos»/m.test(textoPrep),
         '   a mensagem sai como ::error (para o painel) e fica no ficheiro que vai para a issue', prepara.out.slice(-400));
     }
   }
