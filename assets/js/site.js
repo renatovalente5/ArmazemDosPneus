@@ -131,15 +131,16 @@
 
   /* ---------- 3. As filas que deslizam ----------
      Marcação: <div data-fila> com a lista que rola (.fila__lista, ou a
-     .produtos--fila do início) e, logo a seguir ao pai da fila (ou à própria
-     fila), <div data-fila-setas hidden> com [data-fila-ant] e [data-fila-seg]. */
+     .produtos--fila do início) e, logo a seguir à fila ou ao pai dela, o
+     <div data-fila-setas hidden> com [data-fila-ant] e [data-fila-seg] (ou um
+     bloco que o tenha dentro: o «Ver a loja» e as setas da fila de produtos). */
   var comRato = window.matchMedia('(hover: hover) and (pointer: fine)');
   var filas = doc.querySelectorAll('[data-fila]');
   for (var f = 0; f < filas.length; f++) (function (fila) {
     var lista = fila.querySelector('.fila__lista, .produtos--fila');
-    var setas = [fila.nextElementSibling, fila.parentElement && fila.parentElement.nextElementSibling].filter(function (s) {
-      return s && s.hasAttribute('data-fila-setas');
-    })[0];
+    var setas = [fila.nextElementSibling, fila.parentElement && fila.parentElement.nextElementSibling].map(function (s) {
+      return !s ? null : s.hasAttribute('data-fila-setas') ? s : s.querySelector('[data-fila-setas]');
+    }).filter(Boolean)[0];
     if (!lista || !setas) return;
     var ant = setas.querySelector('[data-fila-ant]');
     var seg = setas.querySelector('[data-fila-seg]');

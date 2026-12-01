@@ -407,7 +407,7 @@ try {
 
   /* ============================================================ 6b */
   /* FR2 (a aparência C, dez 2026): com a loja aberta, o carrinho do cabeçalho também nas páginas novas da raiz. */
-  for (const pagina of ['servicos.html', 'contactos.html']) {
+  for (const pagina of ['index.html', 'servicos.html', 'contactos.html']) {
     secao(`a loja aberta: o carrinho do cabeçalho em ${pagina}`);
     const w = novoWorker(BASE);
     const carrinho = noCarrinho(publicado, [JANTE, 1], [SEMI_CONTI, 1]);
@@ -437,6 +437,39 @@ try {
       certo(fora.length === 0 && erros.length === 0, `${pagina} a ${largura}: nenhum pedido para fora e nenhum erro na consola`, [...fora, ...erros]);
       await ctx.close();
     }
+  }
+
+  /* ============================================================ 6b′ */
+  secao('o início da C: as moradas antigas (FR3), o «Aberto agora» e, com a loja aberta, a fila de produtos (FR2)');
+  {
+    const w = novoWorker(BASE);
+    const { ctx, page, fora, erros } = await novaPagina(BASE, w);
+    for (const [hash, fim] of [['#servicos', '/servicos.html'], ['#contactos', '/contactos.html'], ['#loja', '/loja.html']]) {
+      await page.goto(`${BASE}/${hash}`);
+      await page.waitForURL((u) => u.pathname === fim, { timeout: 5000 }).catch(() => {});
+      certo(new URL(page.url()).pathname === fim, `/${hash} (a morada antiga) leva a ${fim}`, page.url());
+    }
+    await page.goto(`${BASE}/#sobre`);
+    await page.waitForTimeout(400);
+    const sobre = await page.evaluate(() => { const s = document.getElementById('sobre'); const r = s ? s.getBoundingClientRect() : null; return { onde: location.pathname + location.hash, cimo: r ? Math.round(r.top) : null, alto: innerHeight }; });
+    certo(sobre.onde === '/#sobre' && sobre.cimo !== null && sobre.cimo >= 0 && sobre.cimo < sobre.alto, '/#sobre fica no início, com «Visite-nos» à vista', sobre);
+    await page.goto(`${BASE}/`);
+    await page.waitForFunction(() => document.querySelector('#catalog-grid .pcard'), null, { timeout: 5000 }).catch(() => {});
+    const fila = await page.evaluate(() => ({
+      cartoes: document.querySelectorAll('#catalog-grid .pcard').length, carrinho: document.querySelectorAll('header.topo [data-cart-open]').length,
+      seccao: !!document.querySelector('section#loja #catalog-grid.produtos--fila'), ver: document.querySelector('section#loja a[href="loja.html"]')?.textContent.trim() ?? null,
+    }));
+    certo(fila.cartoes >= 1 && fila.cartoes <= 8 && fila.carrinho === 1 && fila.seccao && fila.ver === 'Ver a loja',
+      'com a loja aberta, o início tem a fila de produtos (até 8 cartões), «Ver a loja» e o carrinho no cabeçalho', fila);
+    certo(fora.length === 0 && erros.length === 0, '   nenhum pedido para fora e nenhum erro na consola', [...fora, ...erros]);
+    await ctx.close();
+    const p = await novaPagina(BASE, w, { fuso: 'America/New_York' });
+    await p.page.clock.setFixedTime(new Date('2026-12-07T10:00:00Z'));
+    await p.page.goto(`${BASE}/`);
+    const e = await p.page.evaluate(() => { const x = document.querySelector('#sobre .horario[data-horario] [data-aberto]'); return x ? [x.textContent.trim(), x.getAttribute('data-aberto')] : null; });
+    certo(JSON.stringify(e) === JSON.stringify(['Aberto agora · fecha às 19:00', 'sim']), 'o «Aberto agora» também no início (Visite-nos), pela hora de Lisboa num browser em Nova Iorque', e);
+    certo(p.erros.length === 0 && p.fora.length === 0, '   nenhum erro nem pedido para fora', [...p.erros, ...p.fora]);
+    await p.ctx.close();
   }
 
   /* ============================================================ 6c */

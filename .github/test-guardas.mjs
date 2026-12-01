@@ -1944,6 +1944,14 @@ esac
         const comDia = regrasH.filter((p) => blocos[p].includes('Cache-Control: public, max-age=86400')).sort();
         certo(opt.length >= 2 && letras.length >= 1 && JSON.stringify(comAno) === JSON.stringify(opt) && JSON.stringify(comDia) === JSON.stringify(letras) && regrasH.length < 100,
           `o _headers publicado tem uma regra por fotografia reduzida (${opt.length}, com um ano) e por letra (${letras.length}, com um dia), e menos de 100 (${regrasH.length})`, headers.slice(0, 400));
+        /* O JSON-LD do início publicado: as imagens do negócio são a 1.ª da capa e a de «Visite-nos», já reduzidas. */
+        const ld = (readFileSync(join(pub, '_site', 'index.html'), 'utf8').match(/<script type="application\/ld\+json" data-ap-jsonld>([\s\S]*?)<\/script>/) || [])[1];
+        const grafo = ld ? JSON.parse(ld)['@graph'] : [];
+        const neg = grafo.find((n) => String(n['@id']).endsWith('#business')) || {};
+        const pag = grafo.find((n) => n['@type'] === 'WebPage') || {};
+        certo(/^https:\/\/armazemdospneus\.pt\/assets\/uploads\/opt\/capa-[0-9a-f]{10}\.jpg$/.test((neg.image || [])[0]) && /^https:\/\/armazemdospneus\.pt\/assets\/uploads\/opt\/sobre-[0-9a-f]{10}\.jpg$/.test((neg.image || [])[1])
+          && pag.primaryImageOfPage === (neg.image || [])[0] && existsSync(join(pub, '_site', String((neg.image || [])[0]).replace('https://armazemdospneus.pt/', ''))),
+          'o JSON-LD do início publicado: a 1.ª fotografia da capa e a de «Visite-nos», reduzidas (e a da página é a da capa)', JSON.stringify([neg.image, pag.primaryImageOfPage]));
       }
 
       /* Achado L8-03: a guarda passa e a publicação pára depois (aqui, a

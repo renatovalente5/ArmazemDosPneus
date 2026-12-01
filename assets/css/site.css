@@ -1049,6 +1049,10 @@ a.contacto__valor:hover { text-decoration: underline; text-decoration-thickness:
   .produtos--fila { gap: 24px; margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; }
   .produtos--fila > * { width: calc((100% - 3 * 24px) / 4); }
 }
+/* Por baixo da fila: «Ver a loja» à esquerda e, no computador, as setas à direita */
+.loja-inicio__pe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; }
+.loja-inicio__pe .fila__setas { padding-top: 0; }
+@media (max-width: 599px) { .loja-inicio__pe .botao { flex: 1 1 100%; } }
 
 /* ─────────────── Telemóvel: campos a 16 px (o iPhone não aproxima a página) ─────────────── */
 
