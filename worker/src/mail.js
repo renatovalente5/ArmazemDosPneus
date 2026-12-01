@@ -549,13 +549,49 @@ export function avisoPagamentoTardio(env, order) {
     order.dispute_id ? `Contestação: ${order.dispute_id}` : null,
     `Stripe: ${order.payment_intent || '—'}`,
   ].filter((l) => l !== null).join('\n');
-  return send(env, {
-    to: env.MAIL_TO,
-    subject: `[Loja] NÃO FATURAR — ${order.order_id} já está ${estado}`,
-    text,
-    replyTo: (order.cliente || {}).email,
-  });
+  const subject = `[Loja] NÃO FATURAR — ${order.order_id} já está ${estado}`;
+  /* O mesmo em HTML, com o desenho do «Pagamento recebido» (1 dez 2026); o
+     texto ficou igual. */
+  const site = (env.SITE_URL || 'https://armazemdospneus.pt').replace(/\/+$/, '');
+  const quando = order.status === 'contestada' ? 'aviso da contestação' : 'reembolso';
+  const html = seguro(() => documento({
+    assunto: subject,
+    preheader: `Não faturar: a encomenda ${order.order_id} já está ${estado}.`,
+    titulo: 'Não faturar',
+    subtitulo: `N.º ${order.order_id} · já está ${estado}`,
+    siteUrl: site,
+    rodape: 'Aviso interno da loja online armazemdospneus.pt, só para a loja.',
+    corpo: [
+      aviso(`A encomenda ${esc(order.order_id)} já está ${esc(estado)}. A Stripe confirmou agora o pagamento, mas o aviso chegou depois do ${esc(quando)} (a Stripe entrega os avisos por qualquer ordem).`),
+      bloco(p('Não emita a fatura nem prepare a encomenda sem confirmar o estado real no dashboard da Stripe. O cliente não recebeu a confirmação da encomenda.'), '24px 40px 8px 40px'),
+      bloco(ficha([
+        ['Total da encomenda', esc(eur(order.total_cents))],
+        typeof order.refunded_cents === 'number' && order.refunded_cents > 0 ? ['Já reembolsado', esc(eur(order.refunded_cents))] : null,
+        order.dispute_id ? ['Contestação', esc(order.dispute_id)] : null,
+        ['Stripe', order.payment_intent ? link(`https://dashboard.stripe.com/payments/${encodeURIComponent(order.payment_intent)}`, order.payment_intent) : '—'],
+      ]), '16px 40px 32px 40px'),
+    ].join('\n'),
+  }), subject);
+  return send(env, { to: env.MAIL_TO, subject, text, html, replyTo: (order.cliente || {}).email });
 }
+
+/* Os motivos das contestações da Stripe (dispute.reason), em português, para o
+   HTML do aviso (o código vai ao lado, como no texto). */
+const MOTIVOS_DA_CONTESTACAO = {
+  bank_cannot_process: 'o banco não conseguiu processar o pagamento',
+  credit_not_processed: 'o cliente diz que o reembolso prometido não foi feito',
+  customer_initiated: 'pedido pelo cliente ao banco',
+  debit_not_authorized: 'o cliente diz que não autorizou o débito',
+  duplicate: 'o cliente diz que pagou duas vezes',
+  fraudulent: 'o titular diz que não autorizou o pagamento',
+  general: 'outro motivo',
+  incorrect_account_details: 'dados da conta errados',
+  insufficient_funds: 'saldo insuficiente',
+  product_not_received: 'o cliente diz que não recebeu o artigo',
+  product_unacceptable: 'o cliente diz que o artigo veio com defeito ou diferente do anunciado',
+  subscription_canceled: 'subscrição cancelada',
+  unrecognized: 'o cliente não reconhece o pagamento',
+};
 
 /* ---------- 5. Contestação sem encomenda ---------- */
 /**
@@ -581,7 +617,30 @@ export function avisoDisputaSemEncomenda(env, disputa) {
     'Responda no dashboard da Stripe (Pagamentos → Contestações) ANTES do',
     'prazo que lá aparece. Sem resposta, a Stripe dá razão ao cliente.',
   ].join('\n');
-  return send(env, { to: env.MAIL_TO, subject: `[Loja] CONTESTAÇÃO — ${valor}, sem encomenda associada`, text });
+  const subject = `[Loja] CONTESTAÇÃO — ${valor}, sem encomenda associada`;
+  /* O mesmo em HTML, com o desenho do «Pagamento recebido» (1 dez 2026); o
+     texto ficou igual. */
+  const site = (env.SITE_URL || 'https://armazemdospneus.pt').replace(/\/+$/, '');
+  const html = seguro(() => documento({
+    assunto: subject,
+    preheader: `Um cliente contestou um pagamento de ${valor}: responder na Stripe antes do prazo.`,
+    titulo: 'Pagamento contestado',
+    subtitulo: `${valor} · sem encomenda associada`,
+    siteUrl: site,
+    rodape: 'Aviso interno da loja online armazemdospneus.pt, só para a loja.',
+    corpo: [
+      aviso('Um cliente contestou um pagamento que o site não consegue ligar a nenhuma encomenda (por isso não aparece no painel).'),
+      bloco(ficha([
+        ['Valor', esc(valor)],
+        ['Motivo indicado', d.reason && MOTIVOS_DA_CONTESTACAO[d.reason] ? `${esc(MOTIVOS_DA_CONTESTACAO[d.reason])} (${esc(d.reason)})` : esc(d.reason || '—')],
+        ['Contestação', esc(d.id || '—')],
+        ['Pagamento (Stripe)', esc(d.payment_intent || '—')],
+        ['Cobrança', esc(d.charge || '—')],
+      ]), '24px 40px 8px 40px'),
+      bloco(p(`Responda no ${link('https://dashboard.stripe.com/disputes', 'dashboard da Stripe')} (Pagamentos → Contestações) antes do prazo que lá aparece. Sem resposta, a Stripe dá razão ao cliente.`, 'last'), '16px 40px 32px 40px'),
+    ].join('\n'),
+  }), subject);
+  return send(env, { to: env.MAIL_TO, subject, text, html });
 }
 
 /* ---------- 3. Referência Multibanco ---------- */

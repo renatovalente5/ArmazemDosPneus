@@ -69,4 +69,38 @@ export async function correr({ ok }) {
     const h = dono(m).html;
     ok('nome e notas com HTML: escapados no aviso', !/<script|<img src=x/.test(h) && h.includes('&lt;img src=x onerror=alert(1)&gt; &amp; ok'));
   }
+
+  console.log('\nAviso à loja — os dois avisos raros também em HTML (o pagamento atrasado e a contestação sem encomenda)');
+  {
+    const m = await montar();
+    await m.webhook(EV.reembolso(m.e));   // o reembolso chega primeiro…
+    await m.webhook(EV.pago(m.e));        // …e o pagamento depois
+    const d = m.rede.resend.find((x) => /NÃO FATURAR/.test(x.subject));
+    const v = lerHtml(d && d.html);
+    ok('pagamento depois do reembolso: o texto de sempre, e o HTML com «Não faturar»',
+      d && /^\*\*\* ATENÇÃO: A ENCOMENDA /.test(d.text) && /Não faturar/.test(d.html), d && d.subject);
+    for (const [nome, facto] of [
+      ['o estado', `A encomenda ${m.e.order_id} já está reembolsada.`], ['porque chegou assim', 'o aviso chegou depois do reembolso'],
+      ['o que não fazer', 'Não emita a fatura nem prepare a encomenda sem confirmar o estado real no dashboard da Stripe.'],
+      ['que o cliente não recebeu a confirmação', 'O cliente não recebeu a confirmação da encomenda.'],
+      ['o total', 'Total da encomenda'], ['o pagamento na Stripe', 'pi_estados1'],
+    ]) ok(`   o HTML diz ${nome}`, v.includes(facto), facto);
+    ok('   a ligação para o pagamento na Stripe, e o rodapé da loja',
+      d.html.includes('href="https://dashboard.stripe.com/payments/pi_estados1"') && v.includes('Aviso interno da loja online armazemdospneus.pt'));
+  }
+  {
+    const m = await montar();
+    await m.webhook(EV.disputa(m.e, { pi: 'pi_de_fora', du: 'du_fora' }));
+    const d = m.rede.resend.find((x) => /CONTESTAÇÃO/.test(x.subject));
+    const v = lerHtml(d && d.html);
+    ok('contestação sem encomenda: o texto de sempre, e o HTML com «Pagamento contestado»',
+      d && /^\*\*\* UM CLIENTE CONTESTOU UM PAGAMENTO \*\*\*/.test(d.text) && /Pagamento contestado/.test(d.html), d && d.subject);
+    for (const [nome, facto] of [
+      ['porque não está no painel', 'não consegue ligar a nenhuma encomenda (por isso não aparece no painel)'],
+      ['o motivo, em português e com o código', 'o titular diz que não autorizou o pagamento (fraudulent)'], ['a contestação', 'du_fora'], ['o pagamento', 'pi_de_fora'], ['a cobrança', 'ch_estados1'],
+      ['o que fazer', 'antes do prazo que lá aparece. Sem resposta, a Stripe dá razão ao cliente.'],
+    ]) ok(`   o HTML diz ${nome}`, v.includes(facto), facto);
+    ok('   a ligação para as contestações na Stripe, e o rodapé da loja',
+      d.html.includes('href="https://dashboard.stripe.com/disputes"') && v.includes('Aviso interno da loja online armazemdospneus.pt'));
+  }
 }
