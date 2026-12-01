@@ -769,8 +769,11 @@ a.contacto__valor:hover { text-decoration: underline; text-decoration-thickness:
 
 /* ─────────────── Páginas curtas: a faixa enche até ao rodapé ─────────────── */
 
-.main--loja { padding-bottom: 48px; }
-@media (min-width: 1024px) { .main--loja { padding-bottom: 72px; } }
+/* A loja em «Brevemente»: por baixo da fila de fotografias (e das setas), o espaço antes do rodapé */
+.loja-breve { padding-bottom: 48px; }
+@media (min-width: 1024px) { .loja-breve { padding-bottom: 72px; } }
+/* A 404 e o checkout em «Brevemente»: a faixa amarela enche a página até ao rodapé (no checkout com a loja aberta, o
+   formulário é o único filho, e fica como num bloco) */
 .main--cheio { display: flex; flex-direction: column; }
 .main--cheio > .faixa--cheia { flex: 1 0 auto; display: flex; align-items: center; }
 .faixa--cheia .cabeca-pagina { gap: 16px; padding-block: 48px; }
@@ -850,7 +853,8 @@ a.contacto__valor:hover { text-decoration: underline; text-decoration-thickness:
 
 /* ─────────────── Campos (o checkout): como os do pedido de orçamento ─────────────── */
 
-.field { display: grid; gap: 6px; min-width: 0; margin-bottom: 16px; }
+/* align-content: start — lado a lado com um campo que tem a ajuda por baixo (o Email), o campo não estica */
+.field { display: grid; gap: 6px; align-content: start; min-width: 0; margin-bottom: 16px; }
 .field label { font-size: 15px; font-weight: 640; }
 .field input, .field select, .field textarea {
   width: 100%; min-height: 52px; padding: 12px 14px;

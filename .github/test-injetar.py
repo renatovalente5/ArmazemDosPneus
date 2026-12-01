@@ -401,26 +401,28 @@ certo(all(not any(x in rodape_de(t) for x in TRES) for t in pub_breve.values()) 
 # Os Termos em todos os rodapés (o de antes diz «Termos &amp; Condições», o da C «Termos»): a ligação à página.
 certo(all('termos.html"' in rodape_de(t) for t in pub_breve.values()), '   e os Termos continuam em todos os rodapés')
 WA_BREVE = 'href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Queria%20saber%20o%20pre%C3%A7o%20de%20uns%20pneus."'
+# A faixa «Brevemente» da C (dez 2026): «Loja online» no sobretítulo, «Brevemente» na caixa do título, a frase, e
+# o WhatsApp (com a mensagem de sempre) e «Ligar» com a nota; na loja, por baixo, a fila de fotografias (sem ligações).
 for rel in ('loja.html', 'checkout.html'):
     m = main_de(pub_breve[rel])
-    certo('<span class="eyebrow">Loja online</span>' in m and '>Brevemente</h1>' in m and 'Enquanto não abre, peça os seus pneus por telefone ou WhatsApp.' in m
-          and WA_BREVE in m and 'href="tel:+351935218857" data-ap-href="tel">Ligar 935 218 857</a>' in m and '(Chamada para a rede móvel nacional)' in m and m.count('<a ') == 2,
-          f'{rel} em Brevemente: «Loja online», «Brevemente», a frase, e os botões WhatsApp e «Ligar» com o telefone e a nota', m[:300])
+    certo('<span class="sobre__grupo">Loja online</span>' in m and '<span class="capa__caixa">Brevemente</span></h1>' in m
+          and 'Enquanto não abre, peça os seus pneus por telefone ou WhatsApp.' in m
+          and WA_BREVE + ' data-ap-href="whatsapp"' in m and '<span>WhatsApp</span></a>' in m
+          and 'href="tel:+351935218857" data-ap-href="tel"' in m and '<span>Ligar 935 218 857</span></a>' in m
+          and '(Chamada para a rede móvel nacional)' in m and m.count('<a ') == 2,
+          f'{rel} em Brevemente: «Loja online», «Brevemente» na caixa, a frase, e os botões WhatsApp e «Ligar» com o telefone e a nota', m[:300])
+certo('data-img-lista="loja"' in main_de(pub_breve['loja.html']) and 'data-img-lista' not in main_de(pub_breve['checkout.html']),
+      '   a loja leva por baixo a fila de fotografias da Loja; o checkout, a faixa sem a fila')
 c_outro = copy.deepcopy(SITE); c_outro['contactos'].update(telefone='912 345 678', whatsapp='351912345678', nota_chamada='(Chamada para a rede fixa nacional)')
 pub_outro = site_publicado(site=c_outro, settings=s_breve)
 for rel in ('loja.html', 'checkout.html'):
     m = main_de(pub_outro[rel])
     certo('wa.me/351912345678?text=Ol%C3%A1%21%20Queria' in m and 'href="tel:+351912345678"' in m and 'Ligar 912 345 678' in m and '(Chamada para a rede fixa nacional)' in m
           and '935 218 857' not in m and '351935218857' not in m, f'{rel} em Brevemente: o bloco leva o telefone, o WhatsApp e a nota do painel (e nada dos de reserva)')
-ETIQUETA = re.escape('<span class="breve-etiqueta">Brevemente</span>')
-for rel in ('loja.html',):
-    for onde, re_nav in (('cabeçalho', r'<nav class="nav__primary".*?</nav>'), ('menu do telemóvel', r'<nav class="mobile-menu__nav".*?</nav>'), ('rodapé', r'<nav class="footer__col".*?</nav>')):
-        nav = re.search(re_nav, pub_breve[rel], re.S).group(0)
-        certo(re.search(r'<a href="loja\.html"[^>]*>(?:<span>0\d</span> )?Loja ' + ETIQUETA + '</a>', nav) is not None, f'{rel} em Brevemente, {onde}: «Loja» com a etiqueta', nav[:200])
 # As páginas da C (dez 2026): «Loja» com a etiqueta no cabeçalho, no menu do telemóvel e no rodapé; com a loja aberta,
 # o carrinho no cabeçalho, a gaveta e o cart.js (só nas páginas da raiz, onde o cart.js carrega).
 ETIQUETA_C = re.escape('<span class="etiqueta">Brevemente</span>')
-for rel, catalogo in (('index.html', True), ('servicos.html', False), ('contactos.html', False)):
+for rel, catalogo in (('index.html', True), ('servicos.html', False), ('contactos.html', False), ('loja.html', True)):
     for onde, re_nav in (('cabeçalho', r'<nav class="topo__nav".*?</nav>'), ('menu do telemóvel', r'<div class="menu" id="menu".*?</nav>'), ('rodapé', r'<nav class="rodape__nav".*?</nav>')):
         nav_b = (re.search(re_nav, pub_breve.get(rel, ''), re.S) or re.search(r'$', '')).group(0)
         nav_a = (re.search(re_nav, pub_aberta.get(rel, ''), re.S) or re.search(r'$', '')).group(0)
@@ -432,8 +434,19 @@ for rel, catalogo in (('index.html', True), ('servicos.html', False), ('contacto
           and (('id="catalog-grid"' in a and 'id="loja"' in a) == catalogo),
           f'{rel} com a loja aberta: o carrinho no cabeçalho, a gaveta e o cart.js' + (' (e a fila de produtos, com o catálogo)' if catalogo else ' (sem o catálogo)'))
 certo(main_de(pub_breve['obrigado.html']) == main_de(pub_aberta['obrigado.html']), 'obrigado.html: o conteúdo é o mesmo nos dois estados (serve as encomendas já feitas)')
-certo('<a class="co-back" href="loja.html">← Loja</a>' in pub_breve['checkout.html'] and '<a class="co-back" href="loja.html">Loja →</a>' in pub_breve['obrigado.html'],
-      'em Brevemente, os cabeçalhos do checkout e do obrigado deixam o «Continuar a comprar» e ligam à Loja')
+# O checkout, o obrigado e a 404 não carregam o cart.js: nos dois estados, o cabeçalho da C sem carrinho (e a
+# «Loja» no cabeçalho, com a etiqueta em «Brevemente», no lugar do «← Continuar a comprar» de antes).
+cab_de = lambda t: (re.search(r'<header class="topo".*?</header>', t, re.S) or re.search(r'$', '')).group(0)
+sem_carrinho = {f'{estado} {rel}': [x for x in ('data-cart-open', 'data-cart-count', 'id="cart"', 'assets/js/cart.js') if x in pub[rel]]
+                for estado, pub in (('aberta', pub_aberta), ('brevemente', pub_breve)) for rel in ('checkout.html', 'obrigado.html', '404.html')}
+certo(not any(sem_carrinho.values()) and all(re.search(r'<a href="/?loja\.html"><span class="rotulo">Loja</span>' + ('' if pub is pub_aberta else ETIQUETA_C) + '</a>', cab_de(pub[rel]))
+                                             for pub in (pub_aberta, pub_breve) for rel in ('checkout.html', 'obrigado.html', '404.html')),
+      'nem o checkout, nem o obrigado, nem a 404 têm carrinho no cabeçalho (aberta ou em Brevemente); a «Loja» do cabeçalho liga à loja', {k: v for k, v in sem_carrinho.items() if v})
+co_a, co_b = pub_aberta['checkout.html'], pub_breve['checkout.html']
+certo(all(x in co_a for x in ('id="co-form"', 'id="co-submit"', 'assets/js/checkout.js', 'assets/js/site.js')) and 'assets/js/site.js' in co_b and 'assets/js/checkout.js' not in co_b,
+      'checkout.html: com a loja aberta, o formulário e o checkout.js; em Brevemente, só o site.js')
+certo(all('assets/js/obrigado.js' in pub['obrigado.html'] and 'assets/js/site.js' in pub['obrigado.html'] for pub in (pub_aberta, pub_breve)),
+      'obrigado.html: o obrigado.js e o site.js nos dois estados')
 # E os dados do repositório, como estão (hoje, em «Brevemente»).
 d_rep = dados(settings=SETTINGS_DO_REPOSITORIO)
 aberta_rep = d_rep.loja_aberta
@@ -746,34 +759,34 @@ def muda(desc, novo_aparece, antigo_some, site=None, empresa=None, settings=None
 
 c = lambda f: (lambda s: (f(s), s)[1])(copy.deepcopy(SITE))
 e_ = lambda f: (lambda e: (f(e), e)[1])(copy.deepcopy(EMPRESA))
-pub = muda('telefone', '912 345 678', 'tel:+351935218857', site=c(lambda s: s['contactos'].update(telefone='912 345 678')), minimo=31)
+pub = muda('telefone', '912 345 678', 'tel:+351935218857', site=c(lambda s: s['contactos'].update(telefone='912 345 678')), minimo=30)
 certo(em_todas(pub, 'tel:+351912345678') == em_todas(HOJE, 'tel:+351935218857'), '   e cada ligação tel: passou para o número novo')
 certo(all(t.count('935 218 857') == 0 for t in pub.values()), '   e o 935 218 857 não fica em página nenhuma (o WhatsApp não mostra o número)',
       {rel: t.count('935 218 857') for rel, t in pub.items() if '935 218 857' in t})
 certo(negocio(pub['index.html'])['telephone'] == '+351912345678', '   e o JSON-LD diz o número novo')
-pub = muda('segundo telefone vazio', 'tel:+351935218857', '932 948 572', site=c(lambda s: s['contactos'].pop('telefone2')), minimo=15)
-pub = muda('WhatsApp', 'https://wa.me/351912000111', 'wa.me/351935218857', site=c(lambda s: s['contactos'].update(whatsapp='351912000111')), minimo=20)
+pub = muda('segundo telefone vazio', 'tel:+351935218857', '932 948 572', site=c(lambda s: s['contactos'].pop('telefone2')), minimo=14)
+pub = muda('WhatsApp', 'https://wa.me/351912000111', 'wa.me/351935218857', site=c(lambda s: s['contactos'].update(whatsapp='351912000111')), minimo=21)
 certo(all('content="351912000111"' in t for t in pub.values()), '   e a meta ap:whatsapp de cada página também (todas: a do Pages CMS, sem metas, saiu)')
-pub = muda('email', 'loja@exemplo.pt', SITE['contactos']['email'], site=c(lambda s: s['contactos'].update(email='loja@exemplo.pt')), minimo=32)
+pub = muda('email', 'loja@exemplo.pt', SITE['contactos']['email'], site=c(lambda s: s['contactos'].update(email='loja@exemplo.pt')), minimo=22)
 certo(em_todas(pub, 'mailto:loja@exemplo.pt') == em_todas(HOJE, 'mailto:' + SITE['contactos']['email']), '   e cada mailto:')
-muda('nota da chamada', '(Chamada para a rede fixa nacional)', 'rede móvel', site=c(lambda s: s['contactos'].update(nota_chamada='(Chamada para a rede fixa nacional)')), minimo=20)
-pub = muda('Facebook vazio', 'rodape__frase', 'facebook.com/armazem', site=c(lambda s: s['contactos'].update(facebook='')), minimo=3)
+muda('nota da chamada', '(Chamada para a rede fixa nacional)', 'rede móvel', site=c(lambda s: s['contactos'].update(nota_chamada='(Chamada para a rede fixa nacional)')), minimo=19)
+pub = muda('Facebook vazio', 'rodape__frase', 'facebook.com/armazem', site=c(lambda s: s['contactos'].update(facebook='')), minimo=7)
 certo('sameAs' not in negocio(pub['index.html']), '   e o sameAs sai do JSON-LD')
-muda('Facebook mudado', 'https://www.facebook.com/outra.pagina/', 'facebook.com/armazem', site=c(lambda s: s['contactos'].update(facebook='https://www.facebook.com/outra.pagina/')), minimo=5)
-pub = muda('rua', 'Rua Nova, 12', 'Travessa do Navega', empresa=e_(lambda e: e['morada'].update(rua='Rua Nova, 12')), minimo=10)
+muda('Facebook mudado', 'https://www.facebook.com/outra.pagina/', 'facebook.com/armazem', site=c(lambda s: s['contactos'].update(facebook='https://www.facebook.com/outra.pagina/')), minimo=8)
+pub = muda('rua', 'Rua Nova, 12', 'Travessa do Navega', empresa=e_(lambda e: e['morada'].update(rua='Rua Nova, 12')), minimo=9)
 certo(em_todas(pub, 'Navega%20436') == 0 and negocio(pub['index.html'])['address']['streetAddress'] == 'Rua Nova, 12', '   nenhuma ligação procura a rua antiga, e o JSON-LD diz a rua nova')
 # Sem o mapa do painel nem as coordenadas, «Como chegar» (o início e os Contactos) vai pela morada: a nova.
 pub = site_publicado(empresa=e_(lambda e: (e['morada'].update(rua='Rua Nova, 12'), e.pop('mapa', None), e.pop('geo', None))))
 certo('query=Rua%20Nova%2012%2C%203885-183' in pub['index.html'] and 'destination=Rua%20Nova%2012%2C%203885-183' in pub['contactos.html'] and em_todas(pub, 'Navega%20436') == 0,
       '   sem o mapa do painel nem as coordenadas, «Como chegar» procura a rua nova (no início e nos Contactos)')
-pub = muda('código postal', '4000-123', '3885-183', empresa=e_(lambda e: e['morada'].update(cp='4000-123')), minimo=9)
-pub = muda('localidade e concelho iguais', '4000-123 Porto<', '3885-183', empresa=e_(lambda e: e['morada'].update(cp='4000-123', localidade='Porto', concelho='Porto')), minimo=6)
+pub = muda('código postal', '4000-123', '3885-183', empresa=e_(lambda e: e['morada'].update(cp='4000-123')), minimo=8)
+pub = muda('localidade e concelho iguais', '4000-123 Porto<', '3885-183', empresa=e_(lambda e: e['morada'].update(cp='4000-123', localidade='Porto', concelho='Porto')), minimo=5)
 certo('Porto, Porto' not in ''.join(pub.values()), '   «Porto, Porto» não se repete: o concelho só aparece quando é outro')
 certo('Motivar &amp; Lucrar, Unipessoal, Lda. · NIF 516324950 · Travessa do Navega, 436 F, 3885-183 Arada, Ovar' in HOJE.get('contactos.html', ''),
       'Contactos: a identificação da empresa (denominação, NIF e morada), que saiu do rodapé')
-pub = muda('NIF', '500000000', '516324950', empresa=e_(lambda e: e.update(nif='500000000')), minimo=13)
+pub = muda('NIF', '500000000', '516324950', empresa=e_(lambda e: e.update(nif='500000000')), minimo=9)
 certo('NIF 500000000' in pub.get('contactos.html', ''), '   e nos Contactos')
-pub = muda('denominação', 'Outra Empresa, Lda.', 'Motivar', empresa=e_(lambda e: e.update(denominacao='Outra Empresa, Lda.')), minimo=14)
+pub = muda('denominação', 'Outra Empresa, Lda.', 'Motivar', empresa=e_(lambda e: e.update(denominacao='Outra Empresa, Lda.')), minimo=10)
 certo('<p class="empresa">Outra Empresa, Lda. · NIF' in pub.get('contactos.html', ''), '   e nos Contactos')
 pub = muda('nome', 'Pneus do Norte', '«Armazém dos Pneus»', empresa=e_(lambda e: e.update(nome='Pneus do Norte')), minimo=15)
 # Grupo 1 da auditoria legal (22 out 2026): os Termos listam os centros RAL de

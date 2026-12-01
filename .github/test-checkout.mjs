@@ -198,6 +198,15 @@ async function novaPagina(base, w, { largura = 1280, altura = 900, fuso } = {}) 
   return { ctx, page, fora, erros };
 }
 
+/* A morada que não existe responde 404 com a 404.html (como deve), e o Chromium escreve-o na consola como erro: esse
+   não conta. Os outros pedidos ≥ 400 (uma folha, um script, uma letra que falte) contam, pela resposta. */
+function vigiarRespostas(page) {
+  const mas = [];
+  page.on('response', (r) => { if (r.status() >= 400 && !(r.request().isNavigationRequest() && /\/nao-existe\//.test(r.url()))) mas.push(`${r.status()} ${r.url()}`); });
+  return mas;
+}
+const semO404DaPagina = (erros) => erros.filter((e) => !/^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/.test(e));
+
 /* O carrinho, como o cart.js o grava. */
 const noCarrinho = (doc, ...linhas) => linhas.map(([sku, qty = 1]) => {
   const p = doc.products.find((x) => x.sku === sku);
@@ -528,6 +537,40 @@ try {
     }
   }
 
+  /* ============================================================ 6d */
+  /* FR2: com a loja aberta, o carrinho do cabeçalho só onde o cart.js carrega — o checkout (que tem o seu resumo), o
+     obrigado e a 404 levam o cabeçalho da C sem ele; o checkout continua a mostrar o formulário. */
+  secao('a loja aberta: o checkout, o obrigado e a 404 sem carrinho no cabeçalho');
+  {
+    const w = novoWorker(BASE);
+    const carrinho = noCarrinho(publicado, [JANTE, 1]);
+    for (const [largura, altura] of [[1280, 900], [375, 812]]) {
+      const { ctx, page, fora, erros } = await novaPagina(BASE, w, { largura, altura });
+      const mas = vigiarRespostas(page);
+      await ctx.addInitScript((c) => { try { localStorage.setItem('ap-cart-v2', JSON.stringify(c)); } catch (e) { /* sem armazenamento */ } }, carrinho);
+      for (const pagina of ['checkout.html', 'obrigado.html', 'nao-existe/de-todo']) {
+        await page.goto(`${BASE}/${pagina}`);
+        if (pagina === 'checkout.html') await page.waitForSelector('#co-form:not([hidden])', { timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(250);
+        const v = await page.evaluate(() => ({
+          cabecalho: document.querySelectorAll('header.topo').length,
+          carrinho: document.querySelectorAll('[data-cart-open], [data-cart-count], #cart').length,
+          etiqueta: document.querySelectorAll('header.topo .etiqueta').length,
+          formulario: !!document.querySelector('#co-form:not([hidden])'),
+          guardado: localStorage.getItem('ap-cart-v2'),
+        }));
+        // O checkout realinha o carrinho com o catálogo (checkout.js, resync): fica o mesmo artigo, com a mesma quantidade.
+        const intacto = pagina === 'checkout.html'
+          ? JSON.stringify((JSON.parse(v.guardado || '[]')).map((x) => [x.sku, x.qty])) === JSON.stringify([[JANTE, 1]])
+          : v.guardado === JSON.stringify(carrinho);
+        certo(v.cabecalho === 1 && v.carrinho === 0 && v.etiqueta === 0 && v.formulario === (pagina === 'checkout.html') && intacto,
+          `${pagina} a ${largura}: o cabeçalho da C sem carrinho (a «Loja» sem «Brevemente»)${pagina === 'checkout.html' ? ', e o formulário à vista' : ''}; o carrinho guardado intacto`, v);
+      }
+      certo(fora.length === 0 && semO404DaPagina(erros).length === 0 && mas.length === 0, `a ${largura}: nenhum pedido para fora, nenhum erro na consola e nenhum pedido ≥ 400 (fora a própria 404)`, [...fora, ...erros, ...mas]);
+      await ctx.close();
+    }
+  }
+
   /* ============================================================ 7 */
   secao('a loja em «Brevemente» (shop.mode): um carrinho guardado no browser não aparece nem chega ao checkout');
   {
@@ -542,18 +585,21 @@ try {
     const carrinho = noCarrinho(publicado, [JANTE, 2], [SEMI_CONTI, 1]);
     for (const [largura, altura] of [[1280, 900], [375, 812]]) {
       const { ctx, page, fora, erros } = await novaPagina(BASE_B, w, { largura, altura });
+      const mas = vigiarRespostas(page);
       await ctx.addInitScript((c) => { try { localStorage.setItem('ap-cart-v2', JSON.stringify(c)); } catch (e) { /* sem armazenamento */ } }, carrinho);
-      for (const pagina of ['index.html', 'servicos.html', 'contactos.html', 'loja.html', 'checkout.html']) {
+      // As páginas da C, também o obrigado (sem ?session_id não pergunta nada ao Worker) e a 404.
+      for (const pagina of ['index.html', 'servicos.html', 'contactos.html', 'loja.html', 'checkout.html', 'obrigado.html', 'nao-existe/de-todo']) {
         await page.goto(`${BASE_B}/${pagina}`);
         await page.waitForLoadState('load');
         await page.waitForTimeout(300);
         const v = await page.evaluate(() => ({
           loja: document.querySelectorAll('[data-cart-open], [data-cart-count], #cart, #catalog-grid, #co-form, #co-submit, [data-add]').length,
           titulo: [...document.querySelectorAll('main h1')].map((h) => h.textContent.trim()),
-          botoes: [...document.querySelectorAll('main .breve__accoes a')].map((a) => [a.textContent.trim(), a.getAttribute('href')]),
+          botoes: [...document.querySelectorAll('main .acoes a')].map((a) => [a.textContent.trim(), a.getAttribute('href')]),
+          etiqueta: document.querySelector('header.topo .topo__nav a[href$="loja.html"] .etiqueta')?.textContent.trim() ?? null,
           carrinho: localStorage.getItem('ap-cart-v2'),
         }));
-        certo(v.loja === 0, `${pagina} a ${largura}: nenhum carrinho, contador, produto nem formulário`, v);
+        certo(v.loja === 0 && v.etiqueta === 'Brevemente', `${pagina} a ${largura}: nenhum carrinho, contador, produto nem formulário; a «Loja» do cabeçalho com «Brevemente»`, v);
         if (pagina === 'loja.html' || pagina === 'checkout.html') {
           certo(JSON.stringify(v.titulo) === '["Brevemente"]' && v.botoes.length === 2 && v.botoes[0][0] === 'WhatsApp' && /^https:\/\/wa\.me\/351935218857\?text=/.test(v.botoes[0][1])
             && v.botoes[1][0] === 'Ligar 935 218 857' && v.botoes[1][1] === 'tel:+351935218857', `${pagina} a ${largura}: «Brevemente», com o WhatsApp e «Ligar 935 218 857»`, v);
@@ -561,7 +607,7 @@ try {
         certo(v.carrinho === JSON.stringify(carrinho), `${pagina} a ${largura}: o carrinho guardado fica como estava (nada o lê, mostra ou manda)`);
       }
       certo(!w.respostas.length, `a ${largura}: nenhum pedido ao Worker dos pagamentos`, w.respostas);
-      certo(fora.length === 0 && erros.length === 0, `a ${largura}: nenhum pedido para fora e nenhum erro na consola`, [...fora, ...erros]);
+      certo(fora.length === 0 && semO404DaPagina(erros).length === 0 && mas.length === 0, `a ${largura}: nenhum pedido para fora, nenhum erro na consola e nenhum pedido ≥ 400 (fora a própria 404)`, [...fora, ...erros, ...mas]);
       await ctx.close();
     }
     /* E um pedido forjado ao Worker (o carrinho guardado, mandado à mão): o

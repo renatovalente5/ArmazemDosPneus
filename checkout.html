@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt-PT">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,23 +8,52 @@
   <title>Finalizar encomenda · Armazém dos Pneus</title>
   <link rel="canonical" href="https://armazemdospneus.pt/checkout.html" />
   <meta name="robots" content="noindex" />
-  <script>document.documentElement.classList.add('js');</script>
+  <meta name="theme-color" content="#FECB00" />
   <link rel="icon" href="assets/img/favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png" />
-  <link rel="stylesheet" href="assets/css/base.css" />
-  <link rel="stylesheet" href="assets/css/styles.css" />
+  <link rel="preload" href="assets/fonts/anybody-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="assets/css/site.css" />
 </head>
 <body>
-  <header class="co-header">
-    <div class="stripe" aria-hidden="true"></div>
-    <div class="container co-header__in">
-      <a href="./" aria-label="Armazém dos Pneus — início"><img src="assets/img/logo.png" alt="Armazém dos Pneus" class="co-header__logo" /></a>
-      <a class="co-back" href="loja.html"><!--ap:loja se=aberta-->← Continuar a comprar<!--ap:loja senao-->← Loja<!--/ap:loja--></a>
+  <a class="saltar" href="#conteudo">Saltar para o conteúdo</a>
+
+  <!-- O cabeçalho é o mesmo em todas as páginas (a guarda «um só cabeçalho e um só rodapé» do .github/test-guardas.mjs
+       compara-o com o de servicos.html): ao mudar aqui, mudar em todas. -->
+  <header class="topo" data-medir="cabecalho">
+    <div class="topo__riscas" aria-hidden="true"></div>
+    <div class="contentor topo__barra">
+      <a class="topo__marca" href="./"><img src="assets/img/logo-1200.png" width="1200" height="543" alt="Armazém dos Pneus"></a>
+      <nav class="topo__nav" aria-label="Principal">
+        <a href="servicos.html"><span class="rotulo">Serviços</span></a>
+        <a href="loja.html"><span class="rotulo">Loja</span><!--ap:loja se=aberta--><!--ap:loja senao--><span class="etiqueta">Brevemente</span><!--/ap:loja--></a>
+        <a href="contactos.html"><span class="rotulo">Contactos</span></a>
+      </nav>
+      <a class="topo__orcamento" href="contactos.html#orcamento"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M5 18.6V7.4A2.4 2.4 0 0 1 7.4 5h9.2A2.4 2.4 0 0 1 19 7.4v6.2a2.4 2.4 0 0 1-2.4 2.4H8.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.8 9.6h6.4M8.8 12.4h4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Orçamento</span></a>
+      <!--ap:loja se=aberta--><!--ap:loja senao--><!--/ap:loja-->
+      <button class="topo__icone topo__menu" type="button" data-menu aria-expanded="false" aria-controls="menu" aria-label="Abrir o menu"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 7.5h16M4 12h16M4 16.5h16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="menu" id="menu" hidden>
+      <nav class="contentor menu__dentro" aria-label="Menu" tabindex="-1">
+        <ul class="menu__lista" role="list">
+          <li><a href="./">Início</a></li>
+          <li><a href="servicos.html">Serviços</a></li>
+          <li><a href="loja.html">Loja<!--ap:loja se=aberta--><!--ap:loja senao--><span class="etiqueta">Brevemente</span><!--/ap:loja--></a></li>
+          <li><a href="contactos.html">Contactos</a></li>
+        </ul>
+        <div class="menu__acoes">
+          <a class="botao botao--cheio" href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Gostaria%20de%20um%20or%C3%A7amento." data-ap-href="whatsapp-orcamento" target="_blank" rel="noopener"><svg class="i-wa" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.08-.3-.15-1.26-.46-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.21 3.07.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35zM12.05 21.78h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.89-9.88 2.64 0 5.12 1.03 6.99 2.9a9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.88 9.88zm8.41-18.3A11.82 11.82 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.88 11.88 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.89-11.89 0-3.18-1.24-6.16-3.48-8.41z"/></svg><span>Pedir orçamento</span></a>
+          <a class="botao botao--linha" href="tel:+351935218857" data-ap-href="tel"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M6.2 4.5h3l1.6 4.3-2.1 1.3a10.5 10.5 0 0 0 5 5l1.3-2.1 4.3 1.6v3a1.9 1.9 0 0 1-2 1.9A15 15 0 0 1 4.3 6.5a1.9 1.9 0 0 1 1.9-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ligar <!--ap:telefone-->935 218 857<!--/ap:telefone--></span></a>
+          <small class="nota-chamada"><!--ap:nota-chamada-->(Chamada para a rede móvel nacional)<!--/ap:nota-chamada--></small>
+        </div>
+      </nav>
     </div>
   </header>
 
-  <main class="co container" id="checkout">
-    <!--ap:loja se=aberta--><h1 class="co__title">Finalizar encomenda</h1>
+  <!-- Com a loja aberta, o checkout de sempre: do título ao fim do formulário, tal e qual (o assets/js/checkout.js e o
+       Worker dos pagamentos dependem dele). Em «Brevemente», a faixa da Loja, sem a fila: quem chega aqui com um
+       carrinho antigo não consegue pagar (o Worker também recusa). -->
+  <main id="conteudo" class="main--cheio">
+    <!--ap:loja se=aberta--><div class="co container" id="checkout"><h1 class="co__title">Finalizar encomenda</h1>
 
     <!-- Art. 7.º do DL 24/2014: restrições de entrega e meios de pagamento têm
          de ser indicadas o mais tardar no início do processo de encomenda. -->
@@ -186,37 +215,60 @@
           </p>
         </div>
       </aside>
-    </form><!--ap:loja senao--><div class="breve">
-      <span class="eyebrow">Loja online</span>
-      <h1 class="section-title">Brevemente</h1>
-      <p class="section-lead">Enquanto não abre, peça os seus pneus por telefone ou WhatsApp.</p>
-      <p class="breve__accoes">
-        <a class="btn btn--primary btn--lg" href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Queria%20saber%20o%20pre%C3%A7o%20de%20uns%20pneus." data-ap-href="whatsapp" target="_blank" rel="noopener">WhatsApp</a>
-        <a class="btn btn--ghost btn--lg" href="tel:+351935218857" data-ap-href="tel">Ligar <!--ap:telefone-->935 218 857<!--/ap:telefone--></a>
-      </p>
-      <p class="breve__nota"><!--ap:nota-chamada-->(Chamada para a rede móvel nacional)<!--/ap:nota-chamada--></p>
-    </div><!--/ap:loja-->
+    </form>
+    </div><!--ap:loja senao--><section class="faixa faixa--pagina faixa--cheia" aria-labelledby="pagina-titulo">
+      <div class="contentor capa capa--loja">
+        <div class="capa__cabeca">
+          <p class="sobre"><span class="sobre__traco" aria-hidden="true"></span><span class="sobre__texto"><span class="sobre__grupo">Loja online</span></span></p>
+          <h1 class="capa__titulo" id="pagina-titulo"><span class="capa__caixa">Brevemente</span></h1>
+        </div>
+        <div class="capa__lado">
+          <p class="capa__frase">Enquanto não abre, peça os seus pneus por telefone ou WhatsApp.</p>
+          <div class="acoes">
+            <a class="botao botao--cheio" href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Queria%20saber%20o%20pre%C3%A7o%20de%20uns%20pneus." data-ap-href="whatsapp" target="_blank" rel="noopener"><svg class="i-wa" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.08-.3-.15-1.26-.46-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.21 3.07.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35zM12.05 21.78h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.89-9.88 2.64 0 5.12 1.03 6.99 2.9a9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.88 9.88zm8.41-18.3A11.82 11.82 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.88 11.88 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.89-11.89 0-3.18-1.24-6.16-3.48-8.41z"/></svg><span>WhatsApp</span></a>
+            <a class="botao botao--linha" href="tel:+351935218857" data-ap-href="tel"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M6.2 4.5h3l1.6 4.3-2.1 1.3a10.5 10.5 0 0 0 5 5l1.3-2.1 4.3 1.6v3a1.9 1.9 0 0 1-2 1.9A15 15 0 0 1 4.3 6.5a1.9 1.9 0 0 1 1.9-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ligar <!--ap:telefone-->935 218 857<!--/ap:telefone--></span></a>
+            <small class="nota-chamada"><!--ap:nota-chamada-->(Chamada para a rede móvel nacional)<!--/ap:nota-chamada--></small>
+          </div>
+        </div>
+      </div>
+    </section><!--/ap:loja-->
   </main>
 
-  <footer class="legal-footer">
-    <div class="container">
-      <p>© <span data-year>2026</span> <!--ap:nome-->Armazém dos Pneus<!--/ap:nome--> · <!--ap:denominacao-->Motivar &amp; Lucrar, Unipessoal, Lda.<!--/ap:denominacao--> · NIF <!--ap:nif-->516324950<!--/ap:nif--></p>
-      <p class="legal-footer__contact"><a href="mailto:armazemdospneus2019@gmail.com" data-ap-href="mailto"><!--ap:email-->armazemdospneus2019@gmail.com<!--/ap:email--></a> · <a href="tel:+351935218857" data-ap-href="tel"><!--ap:telefone-->935 218 857<!--/ap:telefone--></a> <small class="call-note"><!--ap:nota-chamada-->(Chamada para a rede móvel nacional)<!--/ap:nota-chamada--></small></p>
-      <ul>
-        <li><a href="legal/privacidade.html">Privacidade</a></li>
-        <li><a href="legal/cookies.html">Cookies</a></li>
-        <li><a href="legal/termos.html">Termos &amp; Condições</a></li>
-        <!--ap:loja se=aberta--><li><a href="legal/termos.html#entrega">Envios e portes</a></li>
-        <li><a href="legal/livre-resolucao.html">Devoluções e reembolsos</a></li>
-        <li><a href="legal/termos.html#cancelamento">Cancelamento</a></li><!--ap:loja senao--><!--/ap:loja-->
-        <li class="footer__legal-livro">
+  <!-- O rodapé é o mesmo em todas as páginas (ver o cabeçalho). Sem firma, NIF, morada, contactos nem horário: a
+       identificação da empresa está nos Contactos, nos Termos e na Privacidade. -->
+  <footer class="rodape" data-rodape>
+    <div class="contentor">
+      <div class="rodape__cima">
+        <div class="rodape__marca">
+          <a class="rodape__logo" href="./"><img src="assets/img/logo-branco-1200.png" width="1200" height="543" alt="Armazém dos Pneus" loading="lazy"></a>
+          <p class="rodape__frase"><!--ap:rodape-frase-->Pneus novos, seminovos e oficina em Arada, Ovar.<!--/ap:rodape-frase--></p>
+          <!--ap:facebook se=existe--><a class="rodape__rede" href="https://www.facebook.com/armazem.dospeneus/" data-ap-href="facebook" target="_blank" rel="noopener" aria-label="Facebook (abre numa nova janela)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M13.4 21v-7.6h2.6l.4-3h-3V8.5c0-.87.25-1.46 1.5-1.46h1.6V4.36A21.6 21.6 0 0 0 14.2 4.2c-2.3 0-3.88 1.4-3.88 3.98v2.22H7.7v3h2.62V21z"/></svg></a><!--/ap:facebook-->
+        </div>
+        <nav class="rodape__nav" aria-label="Rodapé">
+          <a href="servicos.html">Serviços</a>
+          <a href="loja.html">Loja<!--ap:loja se=aberta--><!--ap:loja senao--><span class="etiqueta">Brevemente</span><!--/ap:loja--></a>
+          <a href="contactos.html">Contactos</a>
+          <a href="contactos.html#orcamento">Pedir orçamento</a>
+        </nav>
+      </div>
+      <div class="rodape__base">
+        <span class="rodape__copy">© <span data-year>2026</span> <!--ap:nome-->Armazém dos Pneus<!--/ap:nome--></span>
+        <span class="rodape__legais">
+          <a href="legal/termos.html">Termos</a>
+          <a href="legal/privacidade.html">Privacidade</a>
+          <a href="legal/cookies.html">Cookies</a>
+          <!--ap:loja se=aberta--><a href="legal/termos.html#entrega">Envios e portes</a>
+          <a href="legal/livre-resolucao.html">Devoluções e reembolsos</a>
+          <a href="legal/termos.html#cancelamento">Cancelamento</a><!--ap:loja senao--><!--/ap:loja-->
           <!-- legal-comum:livro v1.1.0 -->
           <a class="lr-discreto" data-ap-href="livro-reclamacoes" href="https://www.livroreclamacoes.pt/inicio" target="_blank" rel="noopener" lang="pt"><svg class="lr-icone" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor"><path fill-rule="evenodd" d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm1 0v20h1.2V2H7Zm3.8 5.2h5.4a.8.8 0 0 1 0 1.6h-5.4a.8.8 0 0 1 0-1.6Zm0 4h5.4a.8.8 0 0 1 0 1.6h-5.4a.8.8 0 0 1 0-1.6Zm0 4h3.4a.8.8 0 0 1 0 1.6h-3.4a.8.8 0 0 1 0-1.6Z"/></svg><span>Livro de Reclamações</span><span class="lr-sr"> (abre numa nova janela)</span></a>
           <!-- /legal-comum:livro -->
-        </li>
-      </ul>
+        </span>
+      </div>
     </div>
   </footer>
-  <!--ap:loja se=aberta--><script src="assets/js/checkout.js" defer></script><!--ap:loja senao--><script src="assets/js/main.js" defer></script><!--/ap:loja-->
+
+  <!--ap:loja se=aberta--><script src="assets/js/checkout.js" defer></script><!--ap:loja senao--><!--/ap:loja-->
+  <script src="assets/js/site.js" defer></script>
 </body>
 </html>
