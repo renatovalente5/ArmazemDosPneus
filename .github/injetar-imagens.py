@@ -5,14 +5,14 @@ reduzidas.
 
 O PROBLEMA QUE ISTO RESOLVE
 ---------------------------
-1. O index.html traz o caminho da foto escrito à mão e o main.js trocava-o
-   depois de a página estar pintada. Pior: a <img> do topo tem
+1. O index.html trazia o caminho da foto escrito à mão e o JavaScript de então
+   (main.js) trocava-o depois de a página estar pintada. Pior: a <img> do topo tinha
    fetchpriority="high", portanto o browser era explicitamente mandado carregar
    a foto ANTIGA primeiro. Via-se a antiga e mudava logo para a nova, e as duas
    eram descarregadas (medido: 289 KB + 309 KB).
 
 2. As referências absolutas nos dados estruturados (JSON-LD) nunca eram
-   tocadas pelo main.js — eram três, image[0], image[1] e primaryImageOfPage —
+   tocadas por ele — eram três, image[0], image[1] e primaryImageOfPage —
    e ficavam a anunciar ao Google uma foto que já não é a da página.
 
 3. O cliente carrega o que vem do telemóvel. A foto que pôs no topo era um PNG
@@ -46,8 +46,9 @@ Em QUALQUER página da _site. O width e o height são os da fotografia reduzida
 reserva (relativo, ou com «/» à frente na 404). As moradas absolutas no JSON-LD
 da reserva de uma solta e da 1.ª de cada fila trocam-se pelas novas. Um lugar
 que não está no content.json deixa o HTML como está (as fotografias de reserva,
-em assets/uploads/fotos/); obrigatório é o «sobre», e o «hero» (a fotografia do
-topo de antes) quando alguma página o usa.
+em assets/uploads/fotos/); obrigatório é o «sobre». O «hero» (a fotografia do
+topo de antes da aparência C) já não é um lugar: um painel antigo que o grave não
+muda nada.
 
 Falha em vez de publicar quando algo não bate certo: um HTML a apontar para uma
 foto que não existe é pior do que uma publicação falhada. Pára (::error, com o
@@ -89,11 +90,6 @@ LUGARES = [
      'frase': 'Fotografia da oficina do Armazém dos Pneus'},
     {'chave': 'loja', 'caminho': ['loja', 'fotos'], 'lista': True, 'lado': 1000, 'nome': 'as fotografias da Loja em «Brevemente»',
      'frase': 'Fotografia de artigos à venda no Armazém dos Pneus'},
-    # A fotografia do topo de antes: o início de hoje mostra-a (num contentor
-    # de 460 px: 1400 no lado maior cobre ecrãs de 2x com folga). Sai quando a
-    # página nova deixar de a usar.
-    {'chave': 'hero', 'caminho': ['hero'], 'lista': False, 'lado': 1400, 'nome': 'a fotografia do topo', 'legado': True,
-     'frase': 'Loja Armazém dos Pneus em Arada, Ovar'},
 ]
 POR_CHAVE = {l['chave']: l for l in LUGARES}
 
@@ -121,8 +117,8 @@ def anotacao(mensagem, ecra):
 
 
 def relativo(p):
-    """Mesma normalização do main.js: o painel grava com barra à frente
-    (/assets/uploads/…, como o Pages CMS gravava) e o HTML usa caminhos
+    """A normalização do catalog.js e do cart.js: o painel grava com barra à
+    frente (/assets/uploads/…, como o Pages CMS gravava) e o HTML usa caminhos
     relativos."""
     return re.sub(r'^/+', '', (p or '').strip())
 
@@ -211,7 +207,7 @@ class Fotografias:
         Nome = maiuscula(lugar['nome'])
         cam = '.'.join(lugar['caminho'])
         if estado == 'ausente':
-            if lugar.get('obrigatoria') or lugar['chave'] == 'hero':
+            if lugar.get('obrigatoria'):
                 parar(f'Falta {lugar["nome"]} (content.json, {cam}). Corrige-se no painel, em «{E_FOTOS}».')
             return None
         if lugar['lista']:
@@ -365,8 +361,8 @@ def conferir(texto, rel, esperado, trocas, raiz):
 
 def main(args):
     if args[:1] == ['--listas']:
-        print(json.dumps({'lugares': [{'chave': l['chave'], 'caminho': l['caminho'], 'lista': l['lista'], 'lado': l['lado'], 'nome': l['nome'],
-                                       **({'legado': True} if l.get('legado') else {})} for l in LUGARES]}, ensure_ascii=False))
+        print(json.dumps({'lugares': [{'chave': l['chave'], 'caminho': l['caminho'], 'lista': l['lista'], 'lado': l['lado'], 'nome': l['nome']}
+                                      for l in LUGARES]}, ensure_ascii=False))
         return 0
     raiz = Path(args[0] if args else '_site')
     dados = Path(args[1] if len(args) > 1 else 'data/content.json')

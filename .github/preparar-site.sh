@@ -73,9 +73,8 @@ echo "--- contactos, textos e dados da empresa ---"
 "$PYTHON" .github/injetar-conteudo.py "$SITE" data/site.json data/empresa.json data/settings.json
 
 # --- as fotografias do backoffice, reduzidas e escritas no HTML ----------
-# Sem isto o index.html publicava o caminho antigo e o main.js trocava-o já
-# depois de a página estar pintada (via-se a antiga e logo a nova, e as duas
-# eram descarregadas). Ver .github/injetar-imagens.py.
+# Sem isto as páginas publicavam as fotografias de reserva, e não as que o dono
+# escolheu, e por inteiro (sem as reduzir). Ver .github/injetar-imagens.py.
 echo "--- imagens do backoffice ---"
 "$PYTHON" .github/injetar-imagens.py "$SITE" data/content.json
 

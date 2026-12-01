@@ -107,7 +107,8 @@ export const TECTOS = {
 export const TAMANHOS = {
   nomeMin: 2, nome: 120, marca: 40, medida: 40, descricao: 2000,
   notaPagamento: 300, textoLevantamento: 80, notaPortes: 200, notaMontagem: 300,
-  titulo: 80, frase: 300, paragrafo: 1200, ponto: 80, destaque: 40,
+  titulo: 80, frase: 300, paragrafo: 1200, ponto: 80,
+  destaque: 40,   // os destaques do topo de antes: só o ecrã de antes do painel ainda o lê (sai com ele)
   servicoTitulo: 60, servicoTexto: 300, notaHorario: 200, notaChamada: 80,
   nomeMarca: 40, textoEmpresa: 200,
   /* Os que o Worker dos pagamentos repete nos emails e na página da Stripe
@@ -129,8 +130,8 @@ export const TAMANHOS = {
    assets/uploads/fotos/ (os dados de antes e um painel antigo ainda aberto não
    os têm). O .github/injetar-imagens.py repete esta lista (LUGARES, com o lado
    a que reduz cada uma) e o .github/test-guardas.mjs confere que são a mesma.
-   O «hero» (a fotografia do topo de antes) fica à parte, como estava, até a
-   página nova deixar de o usar. */
+   O «hero» (a fotografia do topo de antes da aparência C) já não é um lugar:
+   não se confere, e um painel antigo que o grave não pára nada. */
 export const FOTOS_DO_SITE = Object.freeze([
   { chave: 'capa', caminho: ['capa', 'fotos'], lista: true, min: 3, max: 12, nome: 'as fotografias da capa' },
   { chave: 'pneus-novos', caminho: ['pneus', 'novos'], lista: false, nome: 'a fotografia dos pneus novos' },
@@ -784,7 +785,7 @@ const umaFotografia = (lugar, n) => (lugar.lista ? `a fotografia n.º ${n} ${lug
    texto do data/content.json (ilegível: []). indice: a posição na fila (desde
    0), ou null numa solta. imagem: o caminho tal como está gravado; alt: '' sem
    descrição. Fica de fora o que não tem fotografia (uma fila que não é lista,
-   um item sem image) e o «hero» de antes. O painel usa-a para as fotografias
+   um item sem image) e o «hero» de antes (já não é um lugar). O painel usa-a para as fotografias
    que estão em uso e para as que desapareceram. */
 export function fotografiasDoConteudo(content) {
   let c = content;
@@ -813,13 +814,6 @@ function problemasDoConteudo(lido, lista, { imagemExiste }) {
   }
   const bloqueia = (chave, campo, mensagem) => lista.push({ classe: 'bloqueia', chave: `content:${chave}`, ficheiro, ecra, campo, mensagem });
   const avisa = (chave, campo, mensagem) => lista.push({ classe: 'avisa', chave: `content:${chave}`, ficheiro, ecra, campo, mensagem });
-
-  /* A fotografia do topo de antes, como estava (obrigatória): a página inicial
-     de hoje mostra-a. Sai quando a página nova deixar de a usar. */
-  const hero = eObjecto(c.hero) ? c.hero.image : undefined;
-  if (vazio(hero)) bloqueia('hero.image', 'hero.image', 'Falta a fotografia do topo.');
-  else if (!caminhoDeImagem(hero)) bloqueia('hero.image', 'hero.image', 'A fotografia do topo não é um ficheiro da pasta das fotografias do site. Escolha outra.');
-  else if (imagemExiste && !imagemExiste(hero)) bloqueia('hero.image', 'hero.image', 'A fotografia do topo foi apagada. Escolha outra.');
 
   /* Uma fotografia: presente, tem de ser um ficheiro da pasta das fotografias
      que exista (a publicação pára numa que falte); a descrição, se a houver, é
@@ -865,7 +859,7 @@ function problemasDoSite(lido, lista) {
   const ficheiro = FICHEIROS.site;
   if (lido.ilegivel) return;
   const s = lido.obj;
-  const E_CONT = 'Contactos e horário', E_SERV = 'Serviços', E_TEXT = 'Textos da página inicial';
+  const E_CONT = 'Contactos e horário', E_SERV = 'Serviços', E_TEXT = 'Textos do site';
   const bloqueia = (chave, ecra, campo, mensagem) => lista.push({ classe: 'bloqueia', chave: `site:${chave}`, ficheiro, ecra, campo, mensagem });
   const avisa = (chave, ecra, campo, mensagem) => lista.push({ classe: 'avisa', chave: `site:${chave}`, ficheiro, ecra, campo, mensagem });
   if (!eObjecto(s)) { bloqueia('forma', E_CONT, undefined, 'Os contactos e textos do site não têm a forma certa. Só o Renato os pode corrigir.'); return; }
@@ -984,10 +978,10 @@ function problemasDoSite(lido, lista) {
     });
   }
 
-  // --- textos da página inicial -------------------------------------------
+  // --- textos do site (o início, os Serviços, os Contactos e o rodapé) -----
   const t = s.textos;
   if (!eObjecto(t)) {
-    bloqueia('textos', E_TEXT, 'textos', 'Os textos da página inicial não estão gravados.');
+    bloqueia('textos', E_TEXT, 'textos', 'Os textos do site não estão gravados.');
   } else {
     const sec = (k) => (eObjecto(t[k]) ? t[k] : null);
     const topo = sec('topo');
@@ -996,8 +990,8 @@ function problemasDoSite(lido, lista) {
       textoDoSite(topo.sobretitulo, 'textos.topo.sobretitulo', E_TEXT, 'textos.topo.sobretitulo', 'Topo › sobretítulo', TAMANHOS.titulo);
       for (const k of ['titulo1', 'titulo2', 'titulo3']) textoDoSite(topo[k], `textos.topo.${k}`, E_TEXT, `textos.topo.${k}`, `Topo › título (${k.slice(-1)}.ª linha)`, TAMANHOS.titulo);
       textoDoSite(topo.frase, 'textos.topo.frase', E_TEXT, 'textos.topo.frase', 'Topo › frase', TAMANHOS.frase, { linha: false });
-      textoDoSite(topo.frase_destaque, 'textos.topo.frase_destaque', E_TEXT, 'textos.topo.frase_destaque', 'Topo › frase em destaque', TAMANHOS.frase);
-      listaDeTextos(topo.destaques, 'textos.topo.destaques', E_TEXT, 'textos.topo.destaques', 'Topo › destaques', TAMANHOS.destaque, { maxItens: 6 });
+      // A frase em destaque e os destaques do topo saíram com a aparência C: não se conferem (um painel antigo ainda
+      // aberto pode gravá-los, e nenhuma página os mostra).
     }
     /* As linhas dos pneus «Novos» e «Seminovos» (a aparência C, dez 2026):
        opcionais — vazias ou ausentes, a página mostra só o rótulo. */

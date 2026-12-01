@@ -15,9 +15,11 @@
  *   · data/content.json: as fotografias de cada lugar (FOTOS_DO_SITE do .github/regras.mjs) — a fila da capa, os
  *     pneus novos e seminovos, Visite-nos (o «sobre», que deixa a image-1.jpg feita com IA), a fila da página
  *     Serviços e a da Loja em «Brevemente» —, as 22 verdadeiras de assets/uploads/fotos/, cada uma com a descrição.
+ *   · e saem as chaves do que o site deixou de mostrar: content.json › hero (a fotografia do topo de antes, a «fachada
+ *     nova» feita com IA) e site.json › textos.topo.frase_destaque e .destaques. As regras já não as conferem: um
+ *     painel antigo ainda aberto pode voltar a gravá-las, e nenhuma página as mostra.
  * O que não muda: as linhas do título e o sobretítulo da capa, os contactos, o horário, as marcas, os títulos, a ordem
- * e os desenhos dos serviços, e o resto do content.json (o «hero» e, no site.json, a frase em destaque e os
- * destaques saem só na Tarefa 11: um painel antigo ainda os pode gravar).
+ * e os desenhos dos serviços.
  *
  * Idempotente: diz cada valor que muda («antigo» → «novo»), ou «nada a mudar». Antes de gravar, as regras
  * (.github/regras.mjs) conferem os dois ficheiros novos: se alguma parar a publicação, não grava nada. Grava como o
@@ -131,6 +133,24 @@ for (const s of Array.isArray(site.servicos) ? site.servicos : []) {
   }
 }
 for (const [caminho, valor] of Object.entries(FOTOS)) por(content, caminho, valor, 'content.json');
+
+// O que o site deixou de mostrar (aparência C): sai.
+function tirar(obj, caminho, ficheiro) {
+  const partes = caminho.split('.');
+  let o = obj;
+  for (const p of partes.slice(0, -1)) {
+    if (o === null || typeof o !== 'object' || Array.isArray(o)) return;
+    o = o[p];
+  }
+  const k = partes.at(-1);
+  if (o !== null && typeof o === 'object' && !Array.isArray(o) && Object.hasOwn(o, k)) {
+    mudancas.push(`${ficheiro} › ${caminho}: ${mostrar(o[k])} → (sai)`);
+    delete o[k];
+  }
+}
+tirar(content, 'hero', 'content.json');
+tirar(site, 'textos.topo.frase_destaque', 'site.json');
+tirar(site, 'textos.topo.destaques', 'site.json');
 
 const novoSite = R.serializar(site, R.terminacaoDe(textoSite));
 const novoConteudo = R.serializar(content, R.terminacaoDe(textoConteudo));

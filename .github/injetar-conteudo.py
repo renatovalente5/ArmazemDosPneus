@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Escreve no HTML publicado o que o dono muda no painel: contactos, horário,
-serviços, textos da página inicial, marcas e dados da empresa (data/site.json e
+serviços, textos do site, marcas e dados da empresa (data/site.json e
 data/empresa.json), e — nos Termos — os portes, os prazos e o custo de
 devolução das definições da loja (data/settings.json).
 
@@ -19,14 +19,14 @@ reserva que lá estão escritos.
   1. Texto ou bloco:  <!--ap:telefone-->935 218 857<!--/ap:telefone-->
      O que está entre os dois é trocado pelo valor (escapado) ou pelo bloco
      gerado (serviços, horário…). Um bloco de vários itens (serviços, marcas,
-     destaques, parágrafos) separa-os com a indentação da linha onde o
-     marcador abre — a página publicada fica igual à escrita à mão.
+     parágrafos, opções) separa-os com a indentação da linha onde o marcador
+     abre — a página publicada fica igual à escrita à mão.
   2. Variante:  <!--ap:portes se=a-combinar-->A<!--ap:portes senao-->B<!--/ap:portes-->
      Fica o ramo que a condição escolhe; o outro sai (os marcadores ficam, e
      injectar duas vezes dá o mesmo). Dentro de um ramo pode haver marcadores.
      A da loja no site (<!--ap:loja se=aberta-->…<!--ap:loja senao-->…) escolhe
      entre a loja aberta e em «Brevemente» (data/settings.json, shop.mode).
-  3. Atributo:  <a href="…" data-ap-href="tel">  ou  data-ap-attr="data-map-embed:mapa-embed"
+  3. Atributo:  <a href="…" data-ap-href="tel">  ou  data-ap-attr="data-horario:horario"
      Só esse atributo, dessa tag, é reescrito. Nos wa.me muda só o número: a
      mensagem pré-escrita (?text=…) fica como está.
   4. Meta para o JavaScript:  <meta name="ap:whatsapp" content="…" data-ap-meta />
@@ -67,12 +67,10 @@ from urllib.parse import quote, urlsplit
 # METAS, VARIANTES) — a bateria (test-guardas.mjs) compara-as.
 # ---------------------------------------------------------------------------
 MARCADORES = [
-    'telefone', 'telefone-2', 'telefones', 'whatsapp', 'email', 'nota-chamada',
+    'telefone', 'telefone-2', 'email', 'nota-chamada',
     'morada-rua', 'morada-localidade', 'morada-cp-localidade', 'morada-linha',
     'nif', 'denominacao', 'nome', 'registo',
-    'horario', 'servicos', 'servicos-frase', 'marcas', 'marcas-chip',
-    'topo-sobretitulo', 'topo-titulo', 'topo-frase', 'topo-destaques',
-    'sobre-titulo', 'sobre-texto', 'sobre-pontos', 'contactos-frase', 'rodape-frase',
+    'servicos-frase', 'sobre-titulo', 'contactos-frase', 'rodape-frase',
     # A aparência C (dez 2026): a capa, os pneus, as marcas, os serviços, Visite-nos e os Contactos.
     'capa-sobretitulo', 'capa-titulo', 'capa-frase', 'pneus-novos', 'pneus-seminovos', 'marcas-faixa',
     'servicos-grelha', 'servicos-lista', 'visita-frase', 'visita-factos', 'horario-linhas', 'telefones-linhas',
@@ -81,8 +79,8 @@ MARCADORES = [
     'ral', 'facebook', 'loja', 'atualizacao',
 ]
 ATRIBUTOS = [
-    'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto',
-    'facebook', 'mapa-embed', 'mapa-link', 'ral-url', 'livro-reclamacoes',
+    'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'mailto',
+    'facebook', 'ral-url', 'livro-reclamacoes',
     # A aparência C: «Como chegar» (o mapa do painel) e o horário para o «Aberto agora»; e o
     # «Como chegar» dos Contactos, ao lado do mapa do OpenStreetMap: o caminho até à loja.
     'como-chegar', 'horario', 'direcoes',
@@ -99,14 +97,13 @@ VARIANTES = {
 
 E_CONT = 'Contactos e horário'
 E_SERV = 'Serviços'
-E_TEXT = 'Textos da página inicial'
+E_TEXT = 'Textos do site'
 E_EMP = 'Dados da empresa'
 E_PRAZOS = 'Loja online › Prazos e devoluções'
 E_PORTES = 'Loja online › Portes'
 
 DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom']
 NOME_DIA = {'seg': 'Segunda', 'ter': 'Terça', 'qua': 'Quarta', 'qui': 'Quinta', 'sex': 'Sexta', 'sab': 'Sábado', 'dom': 'Domingo'}
-ABREV_DIA = {'seg': 'Seg.', 'ter': 'Ter.', 'qua': 'Qua.', 'qui': 'Qui.', 'sex': 'Sex.', 'sab': 'Sáb.', 'dom': 'Dom.'}
 DIA_SCHEMA = {'seg': 'Monday', 'ter': 'Tuesday', 'qua': 'Wednesday', 'qui': 'Thursday', 'sex': 'Friday', 'sab': 'Saturday', 'dom': 'Sunday'}
 
 # Os desenhos dos serviços, tal e qual estavam no index.html, mais um genérico
@@ -314,7 +311,7 @@ class Dados:
         self.horario = self._horario(self._obj(site, 'horario', E_CONT, 'O horário'))
         self.nota_horario = self._texto(site['horario'], 'nota', E_CONT, 'A nota do horário', obrigatorio=False)
         self.servicos = self._servicos(site.get('servicos'))
-        t = self._obj(site, 'textos', E_TEXT, 'Os textos da página inicial')
+        t = self._obj(site, 'textos', E_TEXT, 'Os textos do site')
         self.topo = self._obj(t, 'topo', E_TEXT, 'Os textos do topo')
         self.textos = t
         marcas = site.get('marcas')
@@ -436,14 +433,6 @@ class Dados:
         if d.startswith('00'):
             return '+' + d[2:]
         return '+351' + d if len(d) == 9 else '+' + d
-
-    def whatsapp_legivel(self):
-        """«351935218857» → «935 218 857» (o cartão «WhatsApp» da página)."""
-        d = self.whatsapp
-        if d.startswith('351') and len(d) == 12:
-            n = d[3:]
-            return f'{n[0:3]} {n[3:6]} {n[6:9]}'
-        return '+' + d
 
     def morada_localidade(self):
         c = self.concelho
@@ -574,21 +563,6 @@ def data_da_atualizacao(reserva, mudanca, ficheiro, linha):
 # ---------------------------------------------------------------------------
 # O que cada marcador escreve
 # ---------------------------------------------------------------------------
-def hora(hhmm):
-    h, m = hhmm.split(':')
-    return f'{int(h)}h' + ('' if m == '00' else m)
-
-
-def linhas_do_horario(d):
-    linhas = []
-    for dias, iv in d.grupos_do_horario():
-        if not iv:
-            continue   # um dia fechado não aparece
-        rotulo = NOME_DIA[dias[0]] if len(dias) == 1 else f'{ABREV_DIA[dias[0]]} a {ABREV_DIA[dias[-1]]}'
-        linhas.append(f'{rotulo}: ' + ' e '.join(f'{hora(a)} – {hora(f)}' for a, f in iv))
-    return linhas or ['Encerrado']
-
-
 def hora_c(hhmm):
     """«09:00» → «9:00» (a C escreve as horas assim)."""
     h, m = hhmm.split(':')
@@ -633,11 +607,6 @@ def gerar(nome, d, indent, ecra_de):
             return escapar(d.telefone)
         if nome == 'telefone-2':
             return escapar(d.telefone2)
-        if nome == 'telefones':
-            tels = [x for x in (d.telefone, d.telefone2) if x]
-            return ''.join(f'<a href="tel:{Dados.internacional(x)}">{escapar(x)}</a>' for x in tels)
-        if nome == 'whatsapp':
-            return escapar(d.whatsapp_legivel())
         if nome == 'email':
             return escapar(d.email)
         if nome == 'nota-chamada':
@@ -665,50 +634,10 @@ def gerar(nome, d, indent, ecra_de):
             if d.conservatoria:
                 partes.append(f'Matriculada na {d.conservatoria}')
             return escapar(' ' + '. '.join(partes) + '.') if partes else ''
-        if nome == 'horario':
-            out = '<strong>' + '<br>'.join(escapar(x) for x in linhas_do_horario(d)) + '</strong>'
-            if d.nota_horario:
-                out += f'<span class="contact__note">{com_marcas(d.nota_horario)}</span>'
-            return out
-        if nome == 'servicos':
-            return sep.join(
-                f'<article class="svc" data-reveal><span class="svc__ic">{ICONES[s["icone"]]}</span>'
-                f'<h3>{com_marcas(s["titulo"])}</h3><p>{com_marcas(s["texto"])}</p></article>'
-                for s in d.servicos)
         if nome == 'servicos-frase':
             return com_marcas(Dados._texto(Dados._obj(t, 'servicos', E_TEXT, 'Serviços › frase'), 'frase', E_TEXT, 'Serviços › frase'))
-        if nome == 'marcas':
-            uma = ''.join(f'<span>{escapar(m)}</span><i>•</i>' for m in d.marcas)
-            return uma + sep + uma if uma else ''   # duas voltas: a faixa corre sem emenda
-        if nome == 'marcas-chip':
-            n = len(d.marcas)
-            return 'Todas as marcas' if n == 0 else ('+1 marca' if n == 1 else f'+{n} marcas')
-        if nome == 'topo-sobretitulo':
-            return com_marcas(Dados._texto(d.topo, 'sobretitulo', E_TEXT, 'Topo › sobretítulo'))
-        if nome == 'topo-titulo':
-            t1, t2, t3 = (com_marcas(Dados._texto(d.topo, k, E_TEXT, f'Topo › título ({k[-1]}.ª linha)')) for k in ('titulo1', 'titulo2', 'titulo3'))
-            return f'<span class="hero__t1">{t1}</span><span class="hl hero__t2">{t2}</span><span class="hero__t3">{t3}</span>'
-        if nome == 'topo-frase':
-            frase = com_marcas(Dados._texto(d.topo, 'frase', E_TEXT, 'Topo › frase'))
-            destaque = Dados._texto(d.topo, 'frase_destaque', E_TEXT, 'Topo › frase em destaque', obrigatorio=False)
-            return frase + (f' <strong>{com_marcas(destaque)}</strong>' if destaque else '')
-        if nome == 'topo-destaques':
-            lista = d.topo.get('destaques')
-            if not isinstance(lista, list) or not all(isinstance(x, str) and aparar(x) for x in lista):
-                falha('Topo › destaques: não estão bem preenchidos.', E_TEXT)
-            return sep.join(f'<li>{com_marcas(aparar(x))}</li>' for x in lista)
         if nome == 'sobre-titulo':
             return com_marcas(Dados._texto(Dados._obj(t, 'sobre', E_TEXT, 'Sobre'), 'titulo', E_TEXT, 'Sobre › título'))
-        if nome == 'sobre-texto':
-            ps = Dados._obj(t, 'sobre', E_TEXT, 'Sobre').get('paragrafos')
-            if not isinstance(ps, list) or not ps or not all(isinstance(x, str) and aparar(x) for x in ps):
-                falha('Sobre › parágrafos: não estão bem preenchidos.', E_TEXT)
-            return sep.join(f'<p>{com_marcas(aparar(x))}</p>' for x in ps)
-        if nome == 'sobre-pontos':
-            ps = Dados._obj(t, 'sobre', E_TEXT, 'Sobre').get('pontos')
-            if not isinstance(ps, list) or not all(isinstance(x, str) and aparar(x) for x in ps):
-                falha('Sobre › pontos: não estão bem preenchidos.', E_TEXT)
-            return sep.join(f'<li><span aria-hidden="true">✓</span> {com_marcas(aparar(x))}</li>' for x in ps)
         if nome == 'contactos-frase':
             return com_marcas(Dados._texto(Dados._obj(t, 'contactos', E_TEXT, 'Contactos › frase'), 'frase', E_TEXT, 'Contactos › frase'))
         if nome == 'rodape-frase':
@@ -805,7 +734,6 @@ def gerar(nome, d, indent, ecra_de):
 
 
 ECRA_DO_MARCADOR = {
-    'servicos': E_SERV, 'horario': E_CONT,
     'servicos-grelha': E_SERV, 'servicos-lista': E_SERV, 'orcamento-opcoes': E_SERV,
     'horario-linhas': E_CONT, 'telefones-linhas': E_CONT,
 }
@@ -828,7 +756,7 @@ def valor_do_atributo(nome, atual, d, ficheiro, linha, reservas=False):
     reservas (--reservas), o que depende de um dado que falta (o segundo
     telefone, o Facebook) fica como está: pode estar no ramo de uma variante
     que a publicação tira."""
-    if nome in ('whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico'):
+    if nome in ('whatsapp', 'whatsapp-orcamento'):
         # Só o número muda: a mensagem pré-escrita fica como está escrita.
         m = re.match(r'https://wa\.me/[0-9]+', atual)
         if not m:
@@ -856,16 +784,12 @@ def valor_do_atributo(nome, atual, d, ficheiro, linha, reservas=False):
         v = f'https://www.google.com/maps/dir/?api=1&destination={destino}'
     elif nome == 'como-chegar':
         # «Como chegar»: o mapa que o dono pôs no painel; sem ele (ou mal
-        # escrito), a pesquisa pela morada, como o mapa-link.
+        # escrito), a pesquisa pela morada no Google Maps.
         v = aparar(d.mapa) if d.mapa else f'https://www.google.com/maps/search/?api=1&query={d.pesquisa_do_mapa()}'
     elif nome == 'horario':
         # Os períodos de cada dia, para o «Aberto agora» (assets/js/site.js):
         # {"seg":[["09:00","19:00"]],…,"dom":[]}.
         v = json.dumps({dia: [[a, f] for a, f in d.horario[dia]] for dia in DIAS}, separators=(',', ':'))
-    elif nome == 'mapa-embed':
-        v = f'https://www.google.com/maps?hl=pt&q={d.pesquisa_do_mapa()}&z=15&output=embed'
-    elif nome == 'mapa-link':
-        v = f'https://www.google.com/maps/search/?api=1&query={d.pesquisa_do_mapa()}'
     elif nome == 'ral-url':
         v = d.ral_url
     elif nome == 'livro-reclamacoes':

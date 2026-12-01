@@ -14,17 +14,27 @@ para o dono (https://backoffice.armazemdospneus.pt/, num repositório privado à
 A chave secreta vive apenas como segredo na Cloudflare. Nunca no repositório, nunca no browser.
 
 ## Estrutura
+A aparência é a C «Revenda» (dez 2026): um só cabeçalho e um só rodapé em todas as páginas (o
+`test-guardas.mjs` confere que são os de `servicos.html`).
 ```
-index.html          Página principal (loja + serviços)
-loja.html           Catálogo completo
-checkout.html       Finalizar encomenda
+index.html          Início: a capa, as marcas, a fila de fotografias, Pneus, A oficina, Visite-nos
+servicos.html       Serviços (cada um ao WhatsApp, com o serviço na mensagem)
+contactos.html      Contactos: telefones, WhatsApp, email, horário com «Aberto agora», pedido de
+                    orçamento, o mapa (um desenho do OpenStreetMap: scripts/mapa.mjs) e a empresa
+loja.html           A loja (aberta) ou «Brevemente» (data/settings.json › shop.mode)
+checkout.html       Finalizar encomenda (só com a loja aberta)
 obrigado.html       Retorno do pagamento (pago / à espera de referência / erro)
+404.html            Qualquer morada que não existe (caminhos absolutos)
+legal/              privacidade, cookies, termos, formulário de livre resolução (noindex)
+assets/css/site.css A folha de todas as páginas; assets/js/site.js, o comportamento (menu, filas,
+                    «Aberto agora», pedido de orçamento); catalog.js, cart.js, checkout.js e
+                    obrigado.js, a loja
+assets/img|fonts|uploads   (assets/uploads/fotos: as fotografias verdadeiras de reserva)
+data/               products.json, content.json (as fotografias do site), settings.json; site.json
+                    (contactos, horário, serviços, textos, marcas) e empresa.json (dados legais) —
+                    escritos nas páginas na publicação, ver «Conteúdo nas páginas»
 worker/             Cloudflare Worker de pagamentos — ver worker/README.md
-assets/css|js|img|fonts|uploads
-data/               products.json, content.json, settings.json; site.json (contactos, horário,
-                    serviços, textos, marcas) e empresa.json (dados legais) — escritos nas
-                    páginas na publicação, ver «Conteúdo nas páginas»
-legal/              privacidade, cookies, termos, formulário de livre resolução
+scripts/            Construir, servir, medir e capturar a _site em local (não se publica)
 _source/            Fotos em alta + logo vetorial (NÃO publicado — ver .gitignore)
 .github/            O CI: pages.yml, as guardas do conteúdo e o que monta a _site
 ```
@@ -38,8 +48,13 @@ _source/            Fotos em alta + logo vetorial (NÃO publicado — ver .gitig
 | **[worker/README.md](worker/README.md)** | Quem mexe no código dos pagamentos |
 
 ## Ver localmente
+A `_site` como o CI a faz (os textos, as fotografias reduzidas e a loja no estado pedido), servida
+como a Cloudflare a serve:
 ```bash
-python3 _source/dev-server.py 8096   # http://localhost:8096
+PYTHON=<python com Pillow> scripts/construir-site.sh /tmp/x/b brevemente   # ou «aberta»
+node scripts/servir.mjs /tmp/x/b 8897                                      # http://localhost:8897
+node scripts/medir.mjs /tmp/x/b             # largura, consola, letra < 12, campos < 16, rodapé, o início ≤ 3 500 px
+node scripts/capturar.mjs /tmp/x/b /tmp/x/capturas   # cada página inteira, no telemóvel e no computador
 cd worker && npm test                # a bateria do Worker (serve os data/*.json sozinha)
 cd worker && npx wrangler dev        # Worker em :8787, com chaves de TESTE
 ```
@@ -87,15 +102,22 @@ PYTHON=<python com Pillow> scripts/comparar-site.sh <base> [depois]       # a in
 ```
 
 ## Conteúdo nas páginas
-Os contactos, o horário, os serviços, os textos da página inicial, as marcas e os dados da
-empresa **não se escrevem no HTML**: vivem em `data/site.json` e `data/empresa.json` (o dono
+Os contactos, o horário, os serviços, os textos do site, as marcas e os dados da empresa **não
+se escrevem no HTML**: vivem em `data/site.json` e `data/empresa.json` (o dono
 muda-os no painel) e `.github/injetar-conteudo.py` escreve-os nas páginas publicadas e no JSON-LD.
 Nos Termos, também os portes, os prazos e o custo de devolução de `data/settings.json`. No HTML
 ficam **marcadores** com o valor de hoje lá dentro (a página em bruto continua a abrir):
 `<!--ap:telefone-->935 218 857<!--/ap:telefone-->`, `data-ap-href="tel"`, as metas `ap:*` que o
 JavaScript lê, e variantes como `<!--ap:portes se=a-combinar-->…<!--ap:portes senao-->…<!--/ap:portes-->`.
 A lista fechada dos nomes está no injector e no `.github/guardas.mjs` (a bateria confere que
-são iguais); um nome desconhecido ou um marcador aberto pára a publicação.
+são iguais); um nome desconhecido ou um marcador aberto pára a publicação. Numa página nova
+escreve-se o marcador com um «x» lá dentro e
+`<python com Pillow> .github/injetar-conteudo.py --reservas .` escreve-lhe a reserva (o que a
+publicação escreveria com os dados do repositório; correr outra vez não muda nada).
+
+As fotografias do site (`data/content.json`: a fila da capa, os pneus novos e seminovos,
+«Visite-nos», a fila da página Serviços e a da Loja em «Brevemente») entram pelo
+`.github/injetar-imagens.py`, reduzidas: `<img data-img="…">` e `<ul data-img-lista="…">`.
 
 ## Diagnóstico rápido
 ```

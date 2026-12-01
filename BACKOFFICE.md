@@ -2,8 +2,8 @@
 
 O site e as encomendas gerem-se no **painel**: **https://backoffice.armazemdospneus.pt/**
 
-O endereço antigo (`armazemdospneus.pt/admin`) e a ligação **«Gestão»**, no fundo da página
-inicial e da loja, vão lá ter. O editor antigo (o Pages CMS) já não se usa.
+O endereço antigo (`armazemdospneus.pt/admin`) vai lá ter. O editor antigo (o Pages CMS) já não
+se usa.
 
 ## Entrar
 
@@ -33,17 +33,22 @@ inicial e da loja, vão lá ter. O editor antigo (o Pages CMS) já não se usa.
   e contestações.
 - **Produtos** — pesquisar, filtrar, **«Novo produto»** e **«Ordenar»**. Na ficha: nome,
   categoria, marca e medida; preço e stock; a fotografia; a **etiqueta UE** (pneus novos) ou o
-  DOT, o sulco e a garantia (pneus seminovos); **«À venda online»**, **«Destaque na página
-  inicial»** e **«Sob consulta»**; duplicar e apagar.
+  DOT, o sulco e a garantia (pneus seminovos); **«À venda online»**, o **«Destaque»** (a etiqueta
+  «Destaque» no cartão da loja) e **«Sob consulta»**; duplicar e apagar.
 - **Loja online** — o interruptor dos **pagamentos online** (para uma emergência), o texto do
   pagamento, o levantamento na loja, os portes, a montagem, os prazos de entrega e as
   devoluções. O checkout, os Termos e condições e os emails das encomendas acompanham.
 - **Contactos e horário** — os telefones, o WhatsApp, o email, o Facebook e o horário de cada
   dia.
-- **Serviços** — os serviços da oficina na página inicial, pela ordem do site.
-- **Textos da página inicial** — o topo, o «Sobre», as frases dos contactos e do rodapé, e as
-  marcas. O **negrito** e o *itálico* escrevem-se com asteriscos.
-- **Fotografias do site** — a fotografia do topo e a do «Sobre».
+- **Serviços** — os serviços da oficina: na página Serviços (com o texto, cada um ao WhatsApp) e
+  no início (só o nome), pela ordem em que aparecem.
+- **Textos do site** — a capa (o sobretítulo, as três linhas do título e a frase), as linhas dos
+  pneus Novos e Seminovos, a frase da oficina, «Visite-nos» (o título, a frase e os factos), a
+  frase dos Contactos, a do rodapé, e as marcas que passam na faixa preta. O **negrito** e o
+  *itálico* escrevem-se com asteriscos.
+- **Fotografias do site** — a fila de fotografias da capa, as dos pneus novos e seminovos, a de
+  «Visite-nos», a fila da página Serviços e a da Loja (enquanto está em «Brevemente»). Nas filas
+  (de 3 a 12) junta-se, troca-se e tira-se.
 - **Dados da empresa** — o nome, o NIF, a morada, o mapa, a resolução de litígios e o Livro de
   Reclamações. As páginas legais acompanham.
 - **Publicação** — se o que gravou já chegou ao site, porque é que uma publicação parou e,

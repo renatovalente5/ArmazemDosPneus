@@ -97,7 +97,7 @@ const SITE_OK = {
   },
   servicos: ['montagem', 'alinhamento', 'furos', 'travoes', 'amortecedores', 'oleo', 'embraiagem', 'distribuicao', 'ac'].map((id) => ({ id, titulo: `Serviço ${id}`, texto: `Texto do serviço ${id}, com **negrito**.`, icone: id })),
   textos: {
-    topo: { sobretitulo: 'Novos · Seminovos · Preços de revenda', titulo1: 'Pneus e oficina', titulo2: 'ao melhor preço', titulo3: 'em Ovar', frase: 'Venda e montagem de pneus.', frase_destaque: 'Os nossos clientes são a nossa prioridade!', destaques: ['Montagem & equilibragem', 'Alinhamento de direção', 'Todas as marcas'] },
+    topo: { sobretitulo: 'Novos · Seminovos · Preços de revenda', titulo1: 'Pneus e oficina', titulo2: 'ao melhor preço', titulo3: 'em Ovar', frase: 'Venda e montagem de pneus.' },
     servicos: { frase: 'Uma oficina completa para o seu carro.' },
     sobre: { titulo: 'O seu armazém de pneus em Ovar', paragrafos: ['No **Armazém dos Pneus** encontra pneus.', 'Somos também uma **oficina completa**, porque *os nossos clientes são a nossa prioridade!*'], pontos: ['Pneus de todas as marcas e medidas', 'Orçamentos sem compromisso'] },
     contactos: { frase: 'Estamos em Arada, Ovar.' },
@@ -119,6 +119,19 @@ const EMPRESA_OK = {
 };
 
 const dadosDeHoje = () => clonar(HOJE);
+/* Os dados de hoje na forma de antes da aparência C (com a fotografia do topo e a frase em destaque e os destaques do
+   topo), para as regras de então, que os pediam: as guardas da guarda correm-nas sobre eles. */
+const comoAntesDaC = (d) => {
+  const x = clonar(d);
+  if (x.content && typeof x.content === 'object' && !Array.isArray(x.content)) x.content.hero ??= { image: '/assets/uploads/fotos/fachada.jpg' };
+  const topo = x.site?.textos?.topo;
+  if (topo && typeof topo === 'object' && !Array.isArray(topo)) {
+    topo.frase_destaque ??= 'Os nossos clientes são a nossa prioridade!';
+    topo.destaques ??= ['Montagem & equilibragem', 'Alinhamento de direção', 'Todas as marcas'];
+  }
+  return x;
+};
+const regrasDeAntesDaC = (RA) => ({ problemas: (d, o) => RA.problemas(comoAntesDaC(d), o) });
 const tem = (lista, classe, chave) => lista.some((p) => p.classe === classe && (chave instanceof RegExp ? chave.test(p.chave) : p.chave === chave));
 const deClasse = (lista, classe) => lista.filter((p) => p.classe === classe);
 const indicePorSku = (sku) => HOJE.products.products.findIndex((p) => p.sku === sku);
@@ -389,9 +402,7 @@ try {
     ['custo de devolução acima de 1000 € (o Worker dos pagamentos recusa-o)', (d) => { d.settings.returns.return_cost_eur = 1000.01; }, 'bloqueia', 'settings:returns.return_cost_eur'],
     ['preço da montagem negativo', (d) => { d.settings.mounting.price_eur = -1; }, 'avisa', 'settings:mounting.price_eur'],
     ['texto dos pagamentos comprido', (d) => { d.settings.payment.note = 'x'.repeat(301); }, 'avisa', 'settings:payment.note'],
-    ['fotografia do topo em falta', (d) => { delete d.content.hero.image; }, 'bloqueia', 'content:hero.image'],
     ['fotografia do Sobre apagada', (d) => { d.content.sobre.image = '/assets/uploads/nao-existe.jpg'; }, 'bloqueia', 'content:sobre.image'],
-    ['fotografia do topo fora da pasta', (d) => { d.content.hero.image = '/index.html'; }, 'bloqueia', 'content:hero.image'],
     /* Os lugares das fotografias da aparência C (dez 2026): filas e soltas, todos opcionais. */
     ['capa com uma fotografia que não existe', (d) => { d.content.capa = { fotos: [F, F, { image: '/assets/uploads/fotos/nao-existe.jpg' }] }; }, 'bloqueia', 'content:capa.fotos.3.image'],
     ['capa sem fotografias', (d) => { d.content.capa = { fotos: [] }; }, 'bloqueia', 'content:capa.fotos:vazia'],
@@ -417,6 +428,14 @@ try {
     ['sem filas nem pneus (os dados de antes)', (d) => { for (const k of ['capa', 'pneus', 'servicos', 'loja']) delete d.content[k]; delete d.site.textos.pneus; }],
     ['capa com 3 e loja com 12 que existem', (d) => { d.content.capa = { fotos: [F, { ...F, alt: 'A fachada' }, F] }; d.content.loja = { fotos: Array.from({ length: 12 }, () => ({ ...F, alt: 'Pneus & «jantes» "novas"' })) }; }],
     ['linhas dos pneus vazias ou ausentes', (d) => { d.site.textos.pneus = { novos: '  ', seminovos: null }; }],
+    /* FR5: um painel antigo ainda aberto grava o «hero» (a fotografia do topo de antes) e a frase em destaque e os
+       destaques do topo, que saíram do site: as regras não os conferem (a publicação segue, e nenhuma página os
+       mostra — test-injetar.py). E um content.json só com o «sobre» (o único obrigatório). */
+    ['FR5: um painel antigo grava o «hero», a frase em destaque e os destaques', (d) => {
+      d.content.hero = { image: '/assets/uploads/nao-existe.png' };
+      Object.assign(d.site.textos.topo, { frase_destaque: '**', destaques: [5, ''] });
+    }],
+    ['FR5: o content.json só com o «sobre»', (d) => { d.content = { sobre: d.content.sobre }; }],
   ];
   for (const [desc, mudar, classe, chave, efeito] of CASOS) {
     const d = dadosDeHoje(); mudar(d);
@@ -430,6 +449,16 @@ try {
     const d = dadosDeHoje(); mudar(d);
     const novos = R.problemas(d, { imagemExiste: existeHoje }).filter((p) => p.classe !== 'avisa' || !hoje.some((h) => h.chave === p.chave)).filter((p) => !(p.lembrete && /a-espera/.test(p.chave)));
     certo(novos.length === 0, `${desc} → sem problema (a regra também sabe dizer «sim»)`, novos.map((p) => `${p.classe} ${p.chave}`).join(', '));
+  }
+  /* FR5, na publicação: com os dados de um painel antigo (a frase em destaque e os destaques do topo, que o injector
+     já não lê), o injector verdadeiro (--casos, sobre as páginas do repositório) publica. */
+  {
+    const d = dadosDeHoje();
+    Object.assign(d.site.textos.topo, { frase_destaque: '**', destaques: [5, ''] });
+    const f = join(TMP, 'fr5-casos.json');
+    writeFileSync(f, JSON.stringify({ paginas: G.paginasHtml(RAIZ), casos: [{ site: d.site, empresa: d.empresa, settings: d.settings }] }));
+    const r = spawnSync(PY, [join(RAIZ, '.github', 'injetar-conteudo.py'), '--casos', RAIZ, f], { encoding: 'utf8' });
+    certo(r.status === 0 && r.stdout.trim() === '[null]', 'FR5: com a frase em destaque e os destaques de um painel antigo, o injector publica todas as páginas', (r.stdout + r.stderr).slice(-300));
   }
   // O caso da maiúscula tem de ter lá um ficheiro com maiúsculas para provar alguma coisa.
   certo(R.problemas({ ...TEXTO, products: { products: [{ ...HOJE.products.products[JANTE], image: '/assets/uploads/IMG_1234.JPG' }] } }, { imagemExiste: () => true }).every((p) => p.efeito !== 'sem_imagem'), 'IMG_1234.JPG aceita-se pela forma');
@@ -762,7 +791,7 @@ try {
 
   /* ================================================================== */
   secao('varrimento: apagar cada chave, uma a uma');
-  const ECRAS = /^(Produtos( › .+)?|Loja online( › (A loja no site|Pagamentos|Portes|Levantamento|Prazos e devoluções|Montagem))?|Fotografias do site|Contactos e horário|Serviços|Textos da página inicial|Dados da empresa|Publicação)$/;
+  const ECRAS = /^(Produtos( › .+)?|Loja online( › (A loja no site|Pagamentos|Portes|Levantamento|Prazos e devoluções|Montagem))?|Fotografias do site|Contactos e horário|Serviços|Textos do site|Dados da empresa|Publicação)$/;
   const CAMINHO_JSON = /\b(price_eur|weight_kg|label_[a-z_]+|eprel_id|tread_mm|warranty_months|return_cost_eur|max_days|estimate_[a-z_]+|quote_later|payment\.mode|[a-z]+\.[a-z]+\.[a-z]+)\b/;
   const bemDito = (p) => ECRAS.test(p.ecra) && p.mensagem && p.mensagem.length > 15 && !CAMINHO_JSON.test(p.mensagem);
   const OBRIG_PRODUTO = { sku: 'neutraliza', available: 'neutraliza', price_eur: 'neutraliza', stock: 'neutraliza', weight_kg: 'neutraliza', name: 'neutraliza', condition: 'neutraliza', featured: 'avisa', hidden: 'avisa', snow_3pmsf: 'avisa', ice_grip: 'avisa', category: 'avisa' };
@@ -938,7 +967,8 @@ try {
   certo(H('x<!--/ap:telefone-->').some((p) => /sem ter aberto/.test(p.mensagem)), 'fecho sem abertura: pára');
   certo(H('<!--ap:telefone senao-->').length > 0, '«senão» fora de uma variante: pára');
   certo(H('<a data-ap-href="whatsapp-orcamento" href="#">').length === 0 && H('<a data-ap-href="twitter" href="#">').length === 1, 'data-ap-href: nomes da lista fechada');
-  certo(H('<iframe data-ap-attr="data-map-embed:mapa-embed">').length === 0 && H('<iframe data-ap-attr="mapa-embed">').length === 1, 'data-ap-attr: «atributo:nome»');
+  certo(H('<div data-ap-attr="data-horario:horario">').length === 0 && H('<div data-ap-attr="horario">').length === 1 && H('<iframe data-ap-attr="data-map-embed:mapa-embed">').length === 1,
+    'data-ap-attr: «atributo:nome», com um nome da lista (o mapa-embed do mapa da Google saiu)');
   certo(H('<head></head>', { exigirMetas: true }).length === 2 && H('<meta content="351935218857" name="ap:whatsapp"><meta name="ap:telefone" content="935 218 857">', { exigirMetas: true }).length === 0, 'metas: exigidas quando o site.json for obrigatório (em qualquer ordem de atributos)');
   certo(G.problemasDoHtml('admin/index.html', '<head></head>', { exigirMetas: true }).length === 2, 'metas: exigidas também em admin/ (a excepção era a página do Pages CMS, que saiu na fase G)');
   certo(H('<!--ap:portes se=outra-->a<!--/ap:portes-->').some((p) => /tem de ser «se=a-combinar»/.test(p.mensagem)), 'variante com a condição errada: pára');
@@ -964,16 +994,16 @@ try {
     const prep = ler('.github/preparar-site.sh');
     const iConteudo = prep.indexOf('.github/injetar-conteudo.py'); const iImagens = prep.indexOf('.github/injetar-imagens.py');
     certo(iConteudo > 0 && iImagens > iConteudo, 'o preparar-site.sh injecta o conteúdo ANTES das fotografias');
-    /* Os lugares das fotografias (a aparência C): os do injetar-imagens.py, tirado
-       o «hero» de antes (legado), são os FOTOS_DO_SITE das regras — a publicação
-       escreve o que o painel deixa escolher, e diz os mesmos nomes. */
+    /* Os lugares das fotografias (a aparência C): os do injetar-imagens.py são os
+       FOTOS_DO_SITE das regras — a publicação escreve o que o painel deixa
+       escolher, e diz os mesmos nomes (o «hero» de antes saiu). */
     const ri = spawnSync(PY, [join(RAIZ, '.github', 'injetar-imagens.py'), '--listas'], { encoding: 'utf8' });
     let LI = null; try { LI = JSON.parse(ri.stdout).lugares; } catch { /* fica null */ }
-    const deLa = (LI || []).filter((l) => !l.legado).map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome]);
+    const deLa = (LI || []).map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome]);
     const daqui = R.FOTOS_DO_SITE.map((l) => [l.chave, l.caminho.join('.'), l.lista, l.nome]);
     certo(ri.status === 0 && JSON.stringify(deLa) === JSON.stringify(daqui), 'as listas das fotografias são as mesmas no injetar-imagens.py e nas regras (chave, caminho, fila ou solta, e o nome)', `${JSON.stringify(deLa)} / ${JSON.stringify(daqui)} ${ri.stderr}`);
-    certo(Array.isArray(LI) && LI.filter((l) => l.legado).map((l) => l.chave).join() === 'hero' && LI.every((l) => l.lado === (l.lista ? 1000 : 1400)),
-      '   e só o «hero» é de antes; as filas reduzem a 1000 px, as soltas a 1400', JSON.stringify(LI));
+    certo(Array.isArray(LI) && LI.every((l) => !l.legado && l.chave !== 'hero') && LI.every((l) => l.lado === (l.lista ? 1000 : 1400)),
+      '   e nenhum de antes (o «hero» saiu); as filas reduzem a 1000 px, as soltas a 1400', JSON.stringify(LI));
     /* As de reserva: as 22 fotografias verdadeiras do retrato da C, copiadas tal
        e qual das do Facebook do cliente (assets/img/photos/). */
     const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
@@ -1061,7 +1091,7 @@ try {
     try {
       const antes = execFileSync('git', ['-C', RAIZ, 'show', '80ba5c4:.github/regras.mjs'], { encoding: 'utf8' });
       const RA = await import(`data:text/javascript;base64,${Buffer.from(antes).toString('base64')}`);
-      const velho = diferencial(RA);
+      const velho = diferencial(regrasDeAntesDaC(RA));
       const temEstrelas = velho.furos.some(([rot]) => /\*\*\*\*/.test(rot));
       certo(!velho.erro && velho.furos.length >= 20 && temEstrelas, `   guarda da guarda: com as regras de antes (80ba5c4), o diferencial encontra ${velho.furos.length} valores que o painel gravava e a publicação recusava («****» incluído)`, velho.erro || '');
     } catch (e) {
@@ -1165,7 +1195,7 @@ try {
     try {
       const antes = execFileSync('git', ['-C', RAIZ, 'show', '81982ae:.github/regras.mjs'], { encoding: 'utf8' });
       const RA = await import(`data:text/javascript;base64,${Buffer.from(antes).toString('base64')}`);
-      const furos = prova(RA).filter((x) => x.furos.length);
+      const furos = prova(regrasDeAntesDaC(RA)).filter((x) => x.furos.length);
       certo(furos.length >= 5, `   guarda da guarda: com as regras do A2 (81982ae) a mesma prova encontra furos em ${furos.length} campos`, furos.map((x) => x.caminho).join(', '));
     } catch (e) {
       certo(false, '   guarda da guarda: ler as regras do A2 (81982ae) do git', String(e.message || e));
@@ -1489,23 +1519,25 @@ try {
     };
     const foraDoRodape = paginas.filter((p) => !soNoRodape(ler(p)));
     certo(foraDoRodape.length === 0, '   só no rodapé, uma vez por página (nem nos Contactos nem nos Termos)', foraDoRodape);
-    /* A folha da aparência C (assets/css/site.css) e, enquanto existir, a de antes (styles.css, sai na Tarefa 11). */
-    const folhas = ['assets/css/site.css', 'assets/css/styles.css'].filter((f) => existsSync(join(RAIZ, f)));
+    /* A folha do site (assets/css/site.css; a de antes, styles.css, saiu com a aparência C). */
+    const folhas = ['assets/css/site.css'].filter((f) => existsSync(join(RAIZ, f)));
     const esbate = (f) => /(^|\})\s*[^{}]*\.lr-discreto[^{}]*\{[^}]*(opacity|background)/m.test(ler(f).replace(/\/\*[\s\S]*?\*\//g, ''));
     certo(!paginas.some((p) => /lr-botao/.test(ler(p))) && folhas.includes('assets/css/site.css') && !folhas.some(esbate),
       `   sem o botão com caixa, e sem nada que o esbata (o Renato quer o discreto): ${folhas.join(', ')}`);
     const semLigacoes = paginas.filter((p) => !['termos.html#entrega"', 'livre-resolucao.html"', 'termos.html#cancelamento"'].every((h) => ler(p).includes(h)));
     certo(semLigacoes.length === 0, 'o rodapé de todas as páginas liga para envios, devoluções e reembolsos, e cancelamento', semLigacoes);
 
-    /* As páginas com o pedido de orçamento (o início de antes; os Contactos da C): sem banner de cookies e sem iframe
-       no HTML, com o mapa — o desenho do OpenStreetMap dentro da página (os Contactos da C, sem pedidos nem
-       consentimento) ou a fachada do Google (só o início de antes, até sair) — e a política de privacidade ligada. */
+    /* A página com o pedido de orçamento (os Contactos): sem banner de cookies nem iframe no HTML, com o mapa — o
+       desenho do OpenStreetMap dentro da página, sem pedidos nem consentimento — e a política de privacidade ligada.
+       Nenhuma página tem a fachada do mapa da Google (saiu a 1 dez 2026). */
     const comPedido = paginas.filter((p) => /id="quote-form"/.test(ler(p)));
     const malPedido = comPedido.filter((p) => {
       const t = ler(p);
-      return /cookie-banner|data-cookie/.test(t) || /<iframe/i.test(t) || !(/<svg class="mapa-c__desenho"/.test(t) || /data-fachada-mapa/.test(t));
+      return /cookie-banner|data-cookie/.test(t) || /<iframe/i.test(t) || !/<svg class="mapa-c__desenho"/.test(t);
     });
-    certo(comPedido.length >= 1 && malPedido.length === 0, `sem banner de cookies, nenhum iframe no HTML, e o mapa (o desenho do OpenStreetMap ou a fachada): ${comPedido.join(', ')}`, malPedido.join(', '));
+    certo(comPedido.length >= 1 && malPedido.length === 0, `sem banner de cookies, nenhum iframe no HTML, e o mapa do OpenStreetMap: ${comPedido.join(', ')}`, malPedido.join(', '));
+    const comFachada = paginas.filter((p) => /data-fachada-mapa|data-ap-attr="[^"]*mapa-embed|assets\/js\/mapa\.js/.test(ler(p)));
+    certo(comFachada.length === 0 && !existsSync(join(RAIZ, 'assets', 'js', 'mapa.js')), '   e nenhuma página com a fachada do mapa da Google (o mapa.js saiu)', comFachada);
     /* O mapa dos Contactos é o desenho do OpenStreetMap dentro da página (1 dez 2026): já não há mapa da Google nem
        nada a autorizar. A política de cookies diz só o textoSemCookies({ comMapa: false }) da biblioteca (a frase das
        definições é a do mapa: sai), e as duas políticas deixam de falar do mapa. */
@@ -1623,8 +1655,7 @@ try {
   /* Onze cópias do cabeçalho e do rodapé: em cada página com o cabeçalho da C, o <header class="topo"> e o
      <footer class="rodape">, normalizados, são os de servicos.html. Normalizar = sem o aria-current da página atual,
      os href/src sem ../ nem / à frente (as legais estão numa pasta, a 404 usa caminhos absolutos), a ligação ao início
-     como ./, e o carrinho do cabeçalho em branco (só existe onde o cart.js carrega). A Tarefa 11 passa a exigi-lo em
-     todas as páginas. */
+     como ./, e o carrinho do cabeçalho em branco (só existe onde o cart.js carrega). Todas as páginas têm o da C. */
   {
     const paginas = G.paginasHtml(RAIZ);
     const CAB = /<header class="topo"[\s\S]*?<\/header>/;
@@ -1640,6 +1671,13 @@ try {
     const cab = existsSync(join(RAIZ, 'servicos.html')) ? peca('servicos.html', CAB) : null;
     const rod = existsSync(join(RAIZ, 'servicos.html')) ? peca('servicos.html', ROD) : null;
     certo(daC.includes('servicos.html') && cab && rod, `a servicos.html tem o cabeçalho e o rodapé da C (as páginas da C: ${daC.join(', ')})`);
+    certo(paginas.length === 11 && daC.length === paginas.length, `   e TODAS as ${paginas.length} páginas são da C`, paginas.filter((p) => !daC.includes(p)));
+    /* O que saiu com a aparência C: a folha e o JS de antes, a Inter, a Oswald 500 e o mapa.js da fachada do Google. */
+    const SAIU = ['assets/css/base.css', 'assets/css/styles.css', 'assets/js/main.js', 'assets/js/mapa.js',
+      'assets/fonts/inter-400.woff2', 'assets/fonts/inter-500.woff2', 'assets/fonts/inter-600.woff2', 'assets/fonts/inter-700.woff2', 'assets/fonts/oswald-500.woff2'];
+    const usam = paginas.filter((p) => /base\.css|styles\.css|main\.js|mapa\.js|inter-\d|oswald-500|'Inter'/.test(ler(p)));
+    certo(usam.length === 0 && SAIU.every((f) => !existsSync(join(RAIZ, f))) && !/'Inter'|inter-\d|oswald-500/.test(ler('assets/css/site.css')),
+      '   nenhuma página usa base.css, styles.css, main.js, mapa.js nem a Inter (e os ficheiros saíram)', [...usam, ...SAIU.filter((f) => existsSync(join(RAIZ, f)))]);
     const outros = daC.filter((p) => peca(p, CAB) !== cab || peca(p, ROD) !== rod);
     certo(cab && outros.length === 0, '   e todas as páginas da C têm os mesmos (tirando a página atual, os caminhos e o carrinho)', outros.join(', '));
     const umDeCada = daC.filter((p) => (ler(p).match(/<header\b[^>]*class="topo"/g) || []).length !== 1 || (ler(p).match(/<footer\b[^>]*class="rodape"/g) || []).length !== 1
