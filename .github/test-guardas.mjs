@@ -506,7 +506,7 @@ try {
     const buracos = R.fotografiasDoConteudo({ capa: { fotos: [{ image: '/a.jpg' }, 'x', { image: '  ' }, null, { image: '/d.jpg', alt: 5 }] }, hero: { image: '/h.jpg' }, pneus: 'x' });
     certo(isDeepStrictEqual(buracos, [{ chave: 'capa', indice: 0, imagem: '/a.jpg', alt: '' }, { chave: 'capa', indice: 4, imagem: '/d.jpg', alt: '' }]),
       '   o que não tem fotografia fica de fora, o índice é o da fila, e o «hero» de antes não conta', JSON.stringify(buracos));
-    // Cada problema de um lugar: no ecrã «Fotografias do site», com o caminho no campo e sem caminhos de JSON na mensagem.
+    // Cada problema de um lugar: na gaveta do painel onde ele se edita (Página inicial › Capa…), com o caminho no campo e sem caminhos de JSON na mensagem.
     const d = dadosDeHoje();
     d.content.capa = { fotos: [F, F, { image: '/assets/uploads/fotos/nao-existe.jpg', alt: 'x'.repeat(161) }] };
     d.content.pneus = { novos: { image: '/assets/uploads/nao-existe.jpg' }, seminovos: { image: 'assets/uploads/a b.jpg', alt: 7 } };
@@ -517,7 +517,7 @@ try {
       ['content:pneus.novos.image', 'bloqueia', 'pneus.novos.image', /^A fotografia dos pneus novos foi apagada/], ['content:pneus.seminovos.image', 'bloqueia', 'pneus.seminovos.image', /^A fotografia dos pneus seminovos não é um ficheiro/],
       ['content:pneus.seminovos.alt', 'avisa', 'pneus.seminovos.alt', /^A descrição da fotografia dos pneus seminovos tem de ser texto/], ['content:servicos.fotos:vazia', 'bloqueia', 'servicos.fotos', /^As fotografias da página Serviços: a fila está vazia/],
       ['content:loja.fotos', 'bloqueia', 'loja.fotos', /^As fotografias da Loja em «Brevemente» não têm a forma certa/]];
-    const mal = ESPERADOS.filter(([k, classe, campo, re]) => !(porChave[k] && porChave[k].classe === classe && porChave[k].campo === campo && re.test(porChave[k].mensagem) && porChave[k].ecra === 'Fotografias do site'));
+    const mal = ESPERADOS.filter(([k, classe, campo, re]) => !(porChave[k] && porChave[k].classe === classe && porChave[k].campo === campo && re.test(porChave[k].mensagem) && porChave[k].ecra === R.FOTOS_DO_SITE.find((l) => campo.startsWith(`${l.caminho.join('.')}`))?.ecra));
     certo(mal.length === 0 && ps.length === ESPERADOS.length, `os ${ESPERADOS.length} problemas de um content.json estragado: a classe, o campo, a mensagem e o ecrã certos (e mais nenhum)`, mal.map(([k]) => `${k}: ${JSON.stringify(porChave[k] || null)}`).join(' | ') || ps.map((p) => p.chave).join(', '));
     certo(ps.every((p) => !/\b[a-z]+\.[a-z]+\.[a-z]+\b|\bfotos\b/.test(p.mensagem)), '   nenhuma mensagem fala em caminhos de JSON', ps.map((p) => p.mensagem).join(' | '));
     // O sobre continua obrigatório, com as mensagens de antes.
@@ -683,6 +683,76 @@ try {
     'nifValido(): o NIF da loja passa, um algarismo trocado não, e o 000000000 também não (como no Worker dos pagamentos: os emails ficavam com o NIF anterior)');
 
   /* ================================================================== */
+  secao('o título da capa: até 45 caracteres por linha (1 dez 2026)');
+  /* Com 80, os botões da capa saíam do primeiro ecrã do telemóvel. Cada linha com mais de 45 pára
+     a publicação, com uma chave sua (uma chave, uma classe: o aviso dos 80 era «:tamanho»), uma
+     frase curta, e o ecrã do painel onde se corrige: «Página inicial › Capa». */
+  {
+    certo(R.TAMANHOS.tituloCapa === 45, 'TAMANHOS.tituloCapa = 45', R.TAMANHOS.tituloCapa);
+    for (const k of ['titulo1', 'titulo2', 'titulo3']) {
+      for (const n of [46, 81]) {
+        const s = clonar(SITE_OK); s.textos.topo[k] = 'x'.repeat(n);
+        const l = comA2(s, EMPRESA_OK);
+        const p = l.find((x) => x.chave === `site:textos.topo.${k}:comprido`);
+        certo(l.length === 1 && p && p.classe === 'bloqueia' && p.campo === `textos.topo.${k}` && p.ecra === 'Página inicial › Capa' && /\b45\b/.test(p.mensagem) && p.mensagem.length <= 60,
+          `a ${k.slice(-1)}.ª linha do título com ${n} caracteres: pára, em «Página inicial › Capa», com uma frase curta, e mais nada`, JSON.stringify(l));
+      }
+    }
+    const s45 = clonar(SITE_OK);
+    s45.textos.topo.titulo1 = 'x'.repeat(45); s45.textos.topo.titulo2 = `**${'y'.repeat(41)}**`; s45.textos.topo.titulo3 = 'z'.repeat(45);
+    certo(comA2(s45, EMPRESA_OK).length === 0, 'as três linhas com 45 caracteres (os asteriscos do negrito contam): passam', comA2(s45, EMPRESA_OK).map((p) => p.chave).join(', '));
+    certo(['titulo1', 'titulo2', 'titulo3'].every((k) => HOJE.site.textos.topo[k].length <= 45), 'as linhas do título que estão no site hoje cabem (a publicação não pára)', ['titulo1', 'titulo2', 'titulo3'].map((k) => HOJE.site.textos.topo[k].length));
+  }
+
+  /* ================================================================== */
+  secao('cada problema diz a gaveta do painel onde se corrige (o painel arrumado por página, 1 dez 2026)');
+  /* «Textos do site», «Fotografias do site», «Contactos e horário» e «Dados da empresa» saíram do
+     painel: cada texto e cada fotografia corrige-se na página onde aparece (Página inicial ›
+     Capa, Serviços › Frase e fotografias, Contactos e empresa › Horário…), e o «Corrigir em …» do
+     painel leva a essa gaveta. Varrimento: cada campo do site.json, do empresa.json e do
+     content.json trocado por valores maus, e o ecrã de cada problema conferido pelo campo. */
+  {
+    const E = 'Contactos e empresa';
+    const POR_CAMPO = {
+      'data/site.json': [[/^servicos(\.|$)/, 'Serviços'], [/^textos\.servicos(\.|$)/, 'Serviços › Frase e fotografias'], [/^textos\.topo(\.|$)/, 'Página inicial › Capa'],
+        [/^textos\.pneus(\.|$)/, 'Página inicial › Pneus'], [/^textos\.sobre(\.|$)/, 'Página inicial › Visite-nos'], [/^marcas(\.|$)/, 'Página inicial › Marcas'],
+        [/^textos\.contactos(\.|$)/, `${E} › Página Contactos`], [/^textos\.rodape(\.|$)/, `${E} › Rodapé`], [/^textos$/, 'Página inicial'],
+        [/^contactos\.(email|facebook)$/, `${E} › Email e redes`], [/^contactos(\.|$)/, `${E} › Telefones e WhatsApp`], [/^horario(\.|$)/, `${E} › Horário`]],
+      'data/empresa.json': [[/^(nome|denominacao|nif|capital_social|conservatoria)$/, `${E} › A empresa`], [/^morada(\.|$)/, `${E} › Morada`], [/^(geo|mapa)(\.|$)/, `${E} › Mapa`],
+        [/^(ral|livro_reclamacoes)(\.|$)/, `${E} › Reclamações`]],
+      'data/content.json': [[/^capa(\.|$)/, 'Página inicial › Capa'], [/^pneus(\.|$)/, 'Página inicial › Pneus'], [/^sobre(\.|$)/, 'Página inicial › Visite-nos'],
+        [/^servicos(\.|$)/, 'Serviços › Frase e fotografias'], [/^loja(\.|$)/, 'Loja online › Brevemente']],
+    };
+    const esperado = (p) => (POR_CAMPO[p.ficheiro] ?? []).find(([re]) => re.test(String(p.campo ?? '')))?.[1];
+    const MORTOS = /^(Textos do site|Fotografias do site|Contactos e horário|Dados da empresa)( ›|$)/;
+    const VALS = ['', null, 5, 'x'.repeat(400), 'a****b', '\ud83d', {}, []];
+    const caminhosDe = (o, pre = []) => Object.entries(o).flatMap(([k, v]) => (v !== null && typeof v === 'object' ? [[...pre, k], ...caminhosDe(v, [...pre, k])] : [[...pre, k]]));
+    const por = (o, cam, v) => { let x = o; for (const k of cam.slice(0, -1)) x = x[k]; x[cam.at(-1)] = v; };
+    const mal = []; const vistos = new Set(); let n = 0;
+    for (const [qual, base] of [['site', SITE_OK], ['site', HOJE.site], ['empresa', EMPRESA_OK], ['content', HOJE.content]]) {
+      for (const cam of caminhosDe(base)) {
+        for (const v of VALS) {
+          const o = clonar(base); por(o, cam, v);
+          const d = { ...TEXTO, site: SITE_OK, empresa: EMPRESA_OK, [qual]: o };
+          for (const p of R.problemas(d, { imagemExiste: existeHoje })) {
+            if (!['data/site.json', 'data/empresa.json', 'data/content.json'].includes(p.ficheiro)) continue;
+            n++; vistos.add(p.ecra);
+            if (MORTOS.test(p.ecra)) mal.push(`${p.chave}: «${p.ecra}», um ecrã que saiu do painel`);
+            else if (p.campo !== undefined && esperado(p) !== p.ecra) mal.push(`${p.chave} (${p.campo}): «${p.ecra}», e não «${esperado(p)}»`);
+          }
+        }
+      }
+    }
+    certo(n > 1000 && mal.length === 0, `${n} problemas do site.json, do empresa.json e do content.json: cada um na gaveta onde o campo se edita, e nenhum num ecrã que saiu`, [...new Set(mal)].slice(0, 6).join(' | '));
+    certo(['Página inicial › Capa', 'Página inicial › Marcas', 'Página inicial › Pneus', 'Página inicial › Visite-nos', 'Serviços', 'Serviços › Frase e fotografias', 'Loja online › Brevemente',
+      `${E} › Telefones e WhatsApp`, `${E} › Email e redes`, `${E} › Horário`, `${E} › Página Contactos`, `${E} › Rodapé`, `${E} › A empresa`, `${E} › Morada`, `${E} › Mapa`, `${E} › Reclamações`].every((x) => vistos.has(x)),
+    '   o varrimento passou por todas as gavetas', [...vistos].sort().join(' · '));
+    certo(R.FOTOS_DO_SITE.every((l) => esperado({ ficheiro: 'data/content.json', campo: l.caminho.join('.') }) === l.ecra), 'cada lugar de FOTOS_DO_SITE diz a gaveta onde se edita', R.FOTOS_DO_SITE.map((l) => `${l.chave}: ${l.ecra}`).join(' · '));
+    const semNada = R.problemas({ ...TEXTO, site: '{', empresa: '{', content: '{' });
+    certo(semNada.filter((p) => /:ilegivel$/.test(p.chave)).every((p) => !MORTOS.test(p.ecra) && /^(Página inicial|Contactos e empresa)$/.test(p.ecra)), 'os ficheiros ilegíveis também (um ecrã que existe)', semNada.map((p) => `${p.chave}: ${p.ecra}`).join(' · '));
+  }
+
+  /* ================================================================== */
   secao('uma chave, uma classe (o Worker do painel e o problemasAgora comparam só a chave)');
   /* Achado L2-05: com os portes a combinar, a tabela partida era «avisa» com a
      chave settings:shipping.tiers; desligado o interruptor, a MESMA chave
@@ -798,7 +868,7 @@ try {
 
   /* ================================================================== */
   secao('varrimento: apagar cada chave, uma a uma');
-  const ECRAS = /^(Produtos( › .+)?|Loja online( › (A loja no site|Pagamentos|Portes|Levantamento|Prazos e devoluções|Montagem))?|Fotografias do site|Contactos e horário|Serviços|Textos do site|Dados da empresa|Publicação)$/;
+  const ECRAS = /^(Produtos( › .+)?|Loja online( › (A loja no site|Pagamentos|Portes|Levantamento|Prazos e devoluções|Montagem|Brevemente))?|Página inicial( › (Capa|Marcas|Pneus|Visite-nos))?|Serviços( › Frase e fotografias)?|Contactos e empresa( › (Telefones e WhatsApp|Email e redes|Horário|Página Contactos|Rodapé|A empresa|Morada|Mapa|Reclamações))?|Publicação)$/;
   const CAMINHO_JSON = /\b(price_eur|weight_kg|label_[a-z_]+|eprel_id|tread_mm|warranty_months|return_cost_eur|max_days|estimate_[a-z_]+|quote_later|payment\.mode|[a-z]+\.[a-z]+\.[a-z]+)\b/;
   const bemDito = (p) => ECRAS.test(p.ecra) && p.mensagem && p.mensagem.length > 15 && !CAMINHO_JSON.test(p.mensagem);
   const OBRIG_PRODUTO = { sku: 'neutraliza', available: 'neutraliza', price_eur: 'neutraliza', stock: 'neutraliza', weight_kg: 'neutraliza', name: 'neutraliza', condition: 'neutraliza', featured: 'avisa', hidden: 'avisa', snow_3pmsf: 'avisa', ice_grip: 'avisa', category: 'avisa' };

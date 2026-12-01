@@ -108,6 +108,9 @@ export const TAMANHOS = {
   nomeMin: 2, nome: 120, marca: 40, medida: 40, descricao: 2000,
   notaPagamento: 300, textoLevantamento: 80, notaPortes: 200, notaMontagem: 300,
   titulo: 80, frase: 300, paragrafo: 1200, ponto: 80,
+  /* Cada uma das três linhas do título da capa (1 dez 2026): com mais, no telemóvel os botões da
+     capa saem do primeiro ecrã. Pára a publicação (o painel não deixa escrever mais). */
+  tituloCapa: 45,
   destaque: 40,   // os destaques do topo de antes: só o ecrã de antes do painel ainda o lê (sai com ele)
   servicoTitulo: 60, servicoTexto: 300, notaHorario: 200, notaChamada: 80,
   nomeMarca: 40, textoEmpresa: 200,
@@ -131,14 +134,16 @@ export const TAMANHOS = {
    os têm). O .github/injetar-imagens.py repete esta lista (LUGARES, com o lado
    a que reduz cada uma) e o .github/test-guardas.mjs confere que são a mesma.
    O «hero» (a fotografia do topo de antes da aparência C) já não é um lugar:
-   não se confere, e um painel antigo que o grave não pára nada. */
+   não se confere, e um painel antigo que o grave não pára nada. O `ecra` é a
+   gaveta do painel onde cada lugar se edita (o painel arruma as fotografias
+   pela página onde aparecem, desde 1 dez 2026). */
 export const FOTOS_DO_SITE = Object.freeze([
-  { chave: 'capa', caminho: ['capa', 'fotos'], lista: true, min: 3, max: 12, nome: 'as fotografias da capa' },
-  { chave: 'pneus-novos', caminho: ['pneus', 'novos'], lista: false, nome: 'a fotografia dos pneus novos' },
-  { chave: 'pneus-seminovos', caminho: ['pneus', 'seminovos'], lista: false, nome: 'a fotografia dos pneus seminovos' },
-  { chave: 'sobre', caminho: ['sobre'], lista: false, obrigatoria: true, nome: 'a fotografia de «Visite-nos»' },
-  { chave: 'servicos', caminho: ['servicos', 'fotos'], lista: true, min: 3, max: 12, nome: 'as fotografias da página Serviços' },
-  { chave: 'loja', caminho: ['loja', 'fotos'], lista: true, min: 3, max: 12, nome: 'as fotografias da Loja em «Brevemente»' },
+  { chave: 'capa', caminho: ['capa', 'fotos'], lista: true, min: 3, max: 12, nome: 'as fotografias da capa', ecra: 'Página inicial › Capa' },
+  { chave: 'pneus-novos', caminho: ['pneus', 'novos'], lista: false, nome: 'a fotografia dos pneus novos', ecra: 'Página inicial › Pneus' },
+  { chave: 'pneus-seminovos', caminho: ['pneus', 'seminovos'], lista: false, nome: 'a fotografia dos pneus seminovos', ecra: 'Página inicial › Pneus' },
+  { chave: 'sobre', caminho: ['sobre'], lista: false, obrigatoria: true, nome: 'a fotografia de «Visite-nos»', ecra: 'Página inicial › Visite-nos' },
+  { chave: 'servicos', caminho: ['servicos', 'fotos'], lista: true, min: 3, max: 12, nome: 'as fotografias da página Serviços', ecra: 'Serviços › Frase e fotografias' },
+  { chave: 'loja', caminho: ['loja', 'fotos'], lista: true, min: 3, max: 12, nome: 'as fotografias da Loja em «Brevemente»', ecra: 'Loja online › Brevemente' },
 ].map((l) => Object.freeze({ ...l, caminho: Object.freeze([...l.caminho]) })));
 
 /* OS CAMPOS DA FICHA DE SEGURANÇA DE UM PRODUTO (Regulamento (UE) 2023/988,
@@ -805,13 +810,14 @@ export function fotografiasDoConteudo(content) {
 
 function problemasDoConteudo(lido, lista, { imagemExiste }) {
   const ficheiro = FICHEIROS.content;
-  const ecra = 'Fotografias do site';
   if (lido.ilegivel) return;
   const c = lido.obj;
   if (!eObjecto(c)) {
-    lista.push({ classe: 'bloqueia', chave: 'content:forma', ficheiro, ecra, mensagem: 'As fotografias do site não têm a forma certa. Só o Renato as pode corrigir.' });
+    lista.push({ classe: 'bloqueia', chave: 'content:forma', ficheiro, ecra: ECRA_DO_FICHEIRO.content, mensagem: 'As fotografias do site não têm a forma certa. Só o Renato as pode corrigir.' });
     return;
   }
+  /* Cada lugar corrige-se na gaveta do painel onde se edita (FOTOS_DO_SITE, `ecra`). */
+  let ecra = ECRA_DO_FICHEIRO.content;
   const bloqueia = (chave, campo, mensagem) => lista.push({ classe: 'bloqueia', chave: `content:${chave}`, ficheiro, ecra, campo, mensagem });
   const avisa = (chave, campo, mensagem) => lista.push({ classe: 'avisa', chave: `content:${chave}`, ficheiro, ecra, campo, mensagem });
 
@@ -833,6 +839,7 @@ function problemasDoConteudo(lido, lista, { imagemExiste }) {
      O «sobre» é obrigatório e mantém as mensagens de antes («secção Sobre»). */
   for (const lugar of FOTOS_DO_SITE) {
     const cam = lugar.caminho.join('.');
+    ecra = lugar.ecra;
     const r = noLugar(c, lugar.caminho);
     if (!lugar.lista) {
       if (r.ausente && !lugar.obrigatoria) continue;
@@ -855,40 +862,58 @@ function problemasDoConteudo(lido, lista, { imagemExiste }) {
 /* site.json — contactos, horário, serviços, textos (fase A2)          */
 /* ------------------------------------------------------------------ */
 
+/* A GAVETA DO PAINEL ONDE SE EDITA CADA PARTE DO site.json, «ecrã › gaveta» (desde 1 dez 2026 o
+   painel arruma os textos pela página onde aparecem: «Textos do site» e «Contactos e horário»
+   saíram). O «Corrigir em …» do painel leva a ela. */
+const ECRAS_DO_SITE = [
+  [/^servicos(\.|$)/, 'Serviços'],
+  [/^textos\.servicos(\.|$)/, 'Serviços › Frase e fotografias'],
+  [/^textos\.topo(\.|$)/, 'Página inicial › Capa'],
+  [/^textos\.pneus(\.|$)/, 'Página inicial › Pneus'],
+  [/^textos\.sobre(\.|$)/, 'Página inicial › Visite-nos'],
+  [/^marcas(\.|$)/, 'Página inicial › Marcas'],
+  [/^textos\.contactos(\.|$)/, 'Contactos e empresa › Página Contactos'],
+  [/^textos\.rodape(\.|$)/, 'Contactos e empresa › Rodapé'],
+  [/^textos(\.|$)/, 'Página inicial'],
+  [/^contactos\.(email|facebook)$/, 'Contactos e empresa › Email e redes'],
+  [/^contactos(\.|$)/, 'Contactos e empresa › Telefones e WhatsApp'],
+  [/^horario(\.|$)/, 'Contactos e empresa › Horário'],
+];
+const ecraDoSite = (campo) => ECRAS_DO_SITE.find(([re]) => re.test(String(campo ?? '')))?.[1] ?? 'Contactos e empresa';
+
 function problemasDoSite(lido, lista) {
   const ficheiro = FICHEIROS.site;
   if (lido.ilegivel) return;
   const s = lido.obj;
-  const E_CONT = 'Contactos e horário', E_SERV = 'Serviços', E_TEXT = 'Textos do site';
-  const bloqueia = (chave, ecra, campo, mensagem) => lista.push({ classe: 'bloqueia', chave: `site:${chave}`, ficheiro, ecra, campo, mensagem });
-  const avisa = (chave, ecra, campo, mensagem) => lista.push({ classe: 'avisa', chave: `site:${chave}`, ficheiro, ecra, campo, mensagem });
-  if (!eObjecto(s)) { bloqueia('forma', E_CONT, undefined, 'Os contactos e textos do site não têm a forma certa. Só o Renato os pode corrigir.'); return; }
+  /* O ecrã de cada problema vem do campo (ecraDoSite); sem campo, o do ficheiro. */
+  const bloqueia = (chave, campo, mensagem) => lista.push({ classe: 'bloqueia', chave: `site:${chave}`, ficheiro, ecra: campo === undefined ? ECRA_DO_FICHEIRO.site : ecraDoSite(campo), campo, mensagem });
+  const avisa = (chave, campo, mensagem) => lista.push({ classe: 'avisa', chave: `site:${chave}`, ficheiro, ecra: ecraDoSite(campo), campo, mensagem });
+  if (!eObjecto(s)) { bloqueia('forma', undefined, 'Os contactos e textos do site não têm a forma certa. Só o Renato os pode corrigir.'); return; }
   const partido = caminhoPartido(s);
   if (partido !== null) {
-    const ecraPartido = /^servicos(\.|$)/.test(partido) ? E_SERV : /^(textos|marcas)(\.|$)/.test(partido) ? E_TEXT : E_CONT;
-    bloqueia('texto-partido', ecraPartido, partido, 'Um texto tem um carácter partido (metade de um emoji ou de um símbolo, de um copiar e colar). Apague-o e escreva outra vez.');
+    bloqueia('texto-partido', partido, 'Um texto tem um carácter partido (metade de um emoji ou de um símbolo, de um copiar e colar). Apague-o e escreva outra vez.');
   }
 
   /* Um texto que o injector escreve no HTML: presente, sem < nem >, com as
      marcas de **negrito** e *itálico* fechadas. Devolve true se estiver bom. */
-  const textoDoSite = (valor, chave, ecra, campo, nome, max, { obrigatorio = true, linha = true } = {}) => {
+  const textoDoSite = (valor, chave, campo, nome, max, { obrigatorio = true, linha = true } = {}) => {
     if (vazio(valor)) {
-      if (obrigatorio) { bloqueia(chave, ecra, campo, `${nome}: está vazio.`); return false; }
+      if (obrigatorio) { bloqueia(chave, campo, `${nome}: está vazio.`); return false; }
       return true;
     }
-    if (typeof valor !== 'string') { bloqueia(chave, ecra, campo, `${nome}: tem de ser texto.`); return false; }
-    if (soInvisiveis(valor)) { bloqueia(chave, ecra, campo, `${nome}: está vazio (só tem caracteres invisíveis). Escreva-o outra vez.`); return false; }
-    if (/[<>]/.test(valor)) { bloqueia(chave, ecra, campo, `${nome}: não pode ter os sinais < nem >.`); return false; }
-    if (!marcasEquilibradas(valor)) { bloqueia(chave, ecra, campo, `${nome}: há um * sem par (o **negrito** e o *itálico* abrem e fecham, cada um com texto dentro: «****» não é nada).`); return false; }
-    if ((linha ? TEM_INVISIVEL : TEM_INVISIVEL_NO_TEXTO).test(valor)) avisa(`${chave}:controlo`, ecra, campo, `${nome}: tem caracteres invisíveis. Escreva-o outra vez.`);
-    if (max && valor.length > max) avisa(`${chave}:tamanho`, ecra, campo, `${nome}: tem mais de ${max} caracteres.`);
+    if (typeof valor !== 'string') { bloqueia(chave, campo, `${nome}: tem de ser texto.`); return false; }
+    if (soInvisiveis(valor)) { bloqueia(chave, campo, `${nome}: está vazio (só tem caracteres invisíveis). Escreva-o outra vez.`); return false; }
+    if (/[<>]/.test(valor)) { bloqueia(chave, campo, `${nome}: não pode ter os sinais < nem >.`); return false; }
+    if (!marcasEquilibradas(valor)) { bloqueia(chave, campo, `${nome}: há um * sem par (o **negrito** e o *itálico* abrem e fecham, cada um com texto dentro: «****» não é nada).`); return false; }
+    if ((linha ? TEM_INVISIVEL : TEM_INVISIVEL_NO_TEXTO).test(valor)) avisa(`${chave}:controlo`, campo, `${nome}: tem caracteres invisíveis. Escreva-o outra vez.`);
+    if (max && valor.length > max) avisa(`${chave}:tamanho`, campo, `${nome}: tem mais de ${max} caracteres.`);
     return true;
   };
-  const listaDeTextos = (valor, chave, ecra, campo, nome, max, { min = 0, maxItens = 12 } = {}) => {
-    if (!Array.isArray(valor)) { bloqueia(chave, ecra, campo, `${nome}: está em falta.`); return; }
-    if (valor.length < min) bloqueia(chave, ecra, campo, `${nome}: tem de ter pelo menos ${min}.`);
-    if (valor.length > maxItens) avisa(`${chave}:quantos`, ecra, campo, `${nome}: são mais de ${maxItens}.`);
-    valor.forEach((v, i) => textoDoSite(v, `${chave}.${i + 1}`, ecra, `${campo}.${i}`, `${nome} (${i + 1}.º)`, max));
+  const listaDeTextos = (valor, chave, campo, nome, max, { min = 0, maxItens = 12 } = {}) => {
+    if (!Array.isArray(valor)) { bloqueia(chave, campo, `${nome}: está em falta.`); return; }
+    if (valor.length < min) bloqueia(chave, campo, `${nome}: tem de ter pelo menos ${min}.`);
+    if (valor.length > maxItens) avisa(`${chave}:quantos`, campo, `${nome}: são mais de ${maxItens}.`);
+    valor.forEach((v, i) => textoDoSite(v, `${chave}.${i + 1}`, `${campo}.${i}`, `${nome} (${i + 1}.º)`, max));
   };
 
   // --- contactos (DL 7/2004: um contacto directo e o email) ---------------
@@ -898,21 +923,21 @@ function problemasDoSite(lido, lista) {
      WhatsApp. Sem um deles a publicação não tinha o que lá escrever. */
   const c = s.contactos;
   if (!eObjecto(c)) {
-    bloqueia('contactos', E_CONT, 'contactos', 'Os contactos da loja não estão gravados.');
+    bloqueia('contactos', 'contactos', 'Os contactos da loja não estão gravados.');
   } else {
-    if (vazio(c.email)) bloqueia('contactos.email', E_CONT, 'contactos.email', 'O email da loja está vazio (a lei obriga a mostrá-lo).');
-    else if (!emailDaLojaValido(c.email)) bloqueia('contactos.email', E_CONT, 'contactos.email', 'O email da loja não está bem escrito (ex.: loja@exemplo.pt — sem acentos nem espaços).');
-    if (vazio(c.telefone)) bloqueia('contactos.telefone', E_CONT, 'contactos.telefone', 'O telefone da loja está vazio (aparece em todas as páginas, e a lei obriga a um contacto directo).');
-    if (vazio(c.whatsapp)) bloqueia('contactos.whatsapp', E_CONT, 'contactos.whatsapp', 'O WhatsApp da loja está vazio (os botões «Pedir orçamento» do site vão para ele).');
+    if (vazio(c.email)) bloqueia('contactos.email', 'contactos.email', 'O email da loja está vazio (a lei obriga a mostrá-lo).');
+    else if (!emailDaLojaValido(c.email)) bloqueia('contactos.email', 'contactos.email', 'O email da loja não está bem escrito (ex.: loja@exemplo.pt — sem acentos nem espaços).');
+    if (vazio(c.telefone)) bloqueia('contactos.telefone', 'contactos.telefone', 'O telefone da loja está vazio (aparece em todas as páginas, e a lei obriga a um contacto directo).');
+    if (vazio(c.whatsapp)) bloqueia('contactos.whatsapp', 'contactos.whatsapp', 'O WhatsApp da loja está vazio (os botões «Pedir orçamento» do site vão para ele).');
     for (const [campo, nome] of [['telefone', 'O telefone'], ['telefone2', 'O segundo telefone']]) {
       const v = c[campo];
       if (vazio(v)) continue;
       const digitos = typeof v === 'string' ? v.replace(/[^0-9]/g, '').length : 0;
-      if (typeof v !== 'string' || !RE_TELEFONE.test(v.trim()) || digitos < 9 || digitos > 15) bloqueia(`contactos.${campo}`, E_CONT, `contactos.${campo}`, `${nome} não está bem escrito (só algarismos e espaços, ex.: 935 218 857).`);
+      if (typeof v !== 'string' || !RE_TELEFONE.test(v.trim()) || digitos < 9 || digitos > 15) bloqueia(`contactos.${campo}`, `contactos.${campo}`, `${nome} não está bem escrito (só algarismos e espaços, ex.: 935 218 857).`);
     }
     if (!vazio(c.whatsapp) && !whatsappValido(c.whatsapp)) {
       if (!(typeof c.whatsapp === 'string' && RE_WHATSAPP.test(c.whatsapp))) {
-        bloqueia('contactos.whatsapp', E_CONT, 'contactos.whatsapp', 'O WhatsApp não está bem escrito (só algarismos, com o indicativo, sem espaços nem +; ex.: 351935218857).');
+        bloqueia('contactos.whatsapp', 'contactos.whatsapp', 'O WhatsApp não está bem escrito (só algarismos, com o indicativo, sem espaços nem +; ex.: 351935218857).');
       } else {
         /* O wa.me lê o número como internacional: «912345678» é a Índia (+91),
            e todos os botões «Pedir orçamento» iam para lá sem ninguém dar por
@@ -920,107 +945,115 @@ function problemasDoSite(lido, lista) {
            +351). Um número começado por 0 (00351…) também não é o formato do
            wa.me. */
         const pt = c.whatsapp.length === 9 && /^[29]/.test(c.whatsapp) ? ` Para um número português, escreva 351${c.whatsapp}.` : '';
-        bloqueia('contactos.whatsapp', E_CONT, 'contactos.whatsapp', `O WhatsApp tem de levar o indicativo do país à frente, sem 00 nem +.${pt}`);
+        bloqueia('contactos.whatsapp', 'contactos.whatsapp', `O WhatsApp tem de levar o indicativo do país à frente, sem 00 nem +.${pt}`);
       }
     }
-    if (!vazio(c.facebook) && !urlHttps(c.facebook)) bloqueia('contactos.facebook', E_CONT, 'contactos.facebook', 'O endereço do Facebook tem de começar por https:// (e não pode ter espaços nem caracteres invisíveis).');
+    if (!vazio(c.facebook) && !urlHttps(c.facebook)) bloqueia('contactos.facebook', 'contactos.facebook', 'O endereço do Facebook tem de começar por https:// (e não pode ter espaços nem caracteres invisíveis).');
     /* DL 59/2021: um número de telefone publicado leva a indicação do preço da
        chamada («Chamada para a rede móvel nacional»). */
     if ((!vazio(c.telefone) || !vazio(c.telefone2)) && vazio(c.nota_chamada)) {
-      bloqueia('contactos.nota_chamada', E_CONT, 'contactos.nota_chamada', 'Falta a nota do preço da chamada (ex.: «Chamada para a rede móvel nacional»), que a lei obriga junto do telefone.');
+      bloqueia('contactos.nota_chamada', 'contactos.nota_chamada', 'Falta a nota do preço da chamada (ex.: «Chamada para a rede móvel nacional»), que a lei obriga junto do telefone.');
     } else if (!vazio(c.nota_chamada)) {
-      textoDoSite(c.nota_chamada, 'contactos.nota_chamada', E_CONT, 'contactos.nota_chamada', 'A nota do preço da chamada', TAMANHOS.notaChamada);
+      textoDoSite(c.nota_chamada, 'contactos.nota_chamada', 'contactos.nota_chamada', 'A nota do preço da chamada', TAMANHOS.notaChamada);
     }
   }
 
   // --- horário -------------------------------------------------------------
   const h = s.horario;
   if (!eObjecto(h) || !eObjecto(h.dias)) {
-    bloqueia('horario', E_CONT, 'horario', 'O horário não está gravado.');
+    bloqueia('horario', 'horario', 'O horário não está gravado.');
   } else {
     const NOMES_DIAS = { seg: 'segunda', ter: 'terça', qua: 'quarta', qui: 'quinta', sex: 'sexta', sab: 'sábado', dom: 'domingo' };
     for (const dia of DIAS) {
       const v = h.dias[dia];
       const campo = `horario.dias.${dia}`;
       const nome = `Horário de ${NOMES_DIAS[dia]}`;
-      if (!Array.isArray(v)) { bloqueia(campo, E_CONT, campo, `${nome}: está em falta (um dia fechado fica sem horas, mas tem de estar lá).`); continue; }
-      if (v.length > 2) { bloqueia(campo, E_CONT, campo, `${nome}: no máximo dois períodos por dia.`); continue; }
+      if (!Array.isArray(v)) { bloqueia(campo, campo, `${nome}: está em falta (um dia fechado fica sem horas, mas tem de estar lá).`); continue; }
+      if (v.length > 2) { bloqueia(campo, campo, `${nome}: no máximo dois períodos por dia.`); continue; }
       const ok = v.every((iv) => eObjecto(iv) && RE_HORA.test(iv.abre) && RE_HORA.test(iv.fecha));
-      if (!ok) { bloqueia(campo, E_CONT, campo, `${nome}: as horas escrevem-se HH:MM (ex.: 09:00).`); continue; }
-      if (v.some((iv) => !(iv.abre < iv.fecha))) { bloqueia(campo, E_CONT, campo, `${nome}: a hora de abrir tem de ser antes da de fechar.`); continue; }
+      if (!ok) { bloqueia(campo, campo, `${nome}: as horas escrevem-se HH:MM (ex.: 09:00).`); continue; }
+      if (v.some((iv) => !(iv.abre < iv.fecha))) { bloqueia(campo, campo, `${nome}: a hora de abrir tem de ser antes da de fechar.`); continue; }
       const ord = [...v].sort((a, b) => (a.abre < b.abre ? -1 : 1));
-      if (ord.length === 2 && ord[1].abre < ord[0].fecha) bloqueia(campo, E_CONT, campo, `${nome}: os dois períodos sobrepõem-se.`);
+      if (ord.length === 2 && ord[1].abre < ord[0].fecha) bloqueia(campo, campo, `${nome}: os dois períodos sobrepõem-se.`);
     }
-    if (!ausente(h.nota)) textoDoSite(h.nota, 'horario.nota', E_CONT, 'horario.nota', 'A nota do horário', TAMANHOS.notaHorario, { obrigatorio: false });
+    if (!ausente(h.nota)) textoDoSite(h.nota, 'horario.nota', 'horario.nota', 'A nota do horário', TAMANHOS.notaHorario, { obrigatorio: false });
   }
 
   // --- serviços ------------------------------------------------------------
   const sv = s.servicos;
   if (!Array.isArray(sv) || sv.length < 1 || sv.length > 12) {
-    bloqueia('servicos', E_SERV, 'servicos', 'A lista de serviços tem de ter de 1 a 12 serviços.');
+    bloqueia('servicos', 'servicos', 'A lista de serviços tem de ter de 1 a 12 serviços.');
   }
   if (Array.isArray(sv)) {
     const vistos = new Set();
     sv.forEach((x, i) => {
       const n = `${i + 1}.º serviço`;
-      if (!eObjecto(x)) { bloqueia(`servicos.${i + 1}`, E_SERV, `servicos.${i}`, `O ${n} não está preenchido.`); return; }
+      if (!eObjecto(x)) { bloqueia(`servicos.${i + 1}`, `servicos.${i}`, `O ${n} não está preenchido.`); return; }
       const nome = temTexto(x.titulo) ? `Serviço «${x.titulo.trim()}»` : `O ${n}`;
       /* A referência só se estraga fora do painel (que a gera ao criar e não
          a muda), mas o dono resolve-o sozinho: um serviço criado de novo
          ganha uma referência nova. */
-      if (!(typeof x.id === 'string' && RE_ID_SERVICO.test(x.id))) bloqueia(`servicos.${i + 1}.id`, E_SERV, `servicos.${i}.id`, `${nome}: a referência interna não é válida (foi mudada fora do painel). Apague este serviço e crie-o outra vez com «+ Novo serviço».`);
-      else if (vistos.has(x.id)) bloqueia(`servicos.${x.id}.repetido`, E_SERV, `servicos.${i}.id`, `${nome}: a referência «${x.id}» está repetida (foi mudada fora do painel). Apague um dos serviços repetidos e crie-o outra vez com «+ Novo serviço».`);
+      if (!(typeof x.id === 'string' && RE_ID_SERVICO.test(x.id))) bloqueia(`servicos.${i + 1}.id`, `servicos.${i}.id`, `${nome}: a referência interna não é válida (foi mudada fora do painel). Apague este serviço e crie-o outra vez com «+ Novo serviço».`);
+      else if (vistos.has(x.id)) bloqueia(`servicos.${x.id}.repetido`, `servicos.${i}.id`, `${nome}: a referência «${x.id}» está repetida (foi mudada fora do painel). Apague um dos serviços repetidos e crie-o outra vez com «+ Novo serviço».`);
       else vistos.add(x.id);
       const id = typeof x.id === 'string' && x.id ? x.id : String(i + 1);
-      textoDoSite(x.titulo, `servicos.${id}.titulo`, E_SERV, `servicos.${i}.titulo`, `O título do ${n}`, TAMANHOS.servicoTitulo);
-      textoDoSite(x.texto, `servicos.${id}.texto`, E_SERV, `servicos.${i}.texto`, `${nome}: o texto`, TAMANHOS.servicoTexto);
-      if (!ICONES_SERVICOS.includes(x.icone)) bloqueia(`servicos.${id}.icone`, E_SERV, `servicos.${i}.icone`, `${nome}: escolha um dos desenhos da lista.`);
+      textoDoSite(x.titulo, `servicos.${id}.titulo`, `servicos.${i}.titulo`, `O título do ${n}`, TAMANHOS.servicoTitulo);
+      textoDoSite(x.texto, `servicos.${id}.texto`, `servicos.${i}.texto`, `${nome}: o texto`, TAMANHOS.servicoTexto);
+      if (!ICONES_SERVICOS.includes(x.icone)) bloqueia(`servicos.${id}.icone`, `servicos.${i}.icone`, `${nome}: escolha um dos desenhos da lista.`);
     });
   }
 
   // --- textos do site (o início, os Serviços, os Contactos e o rodapé) -----
   const t = s.textos;
   if (!eObjecto(t)) {
-    bloqueia('textos', E_TEXT, 'textos', 'Os textos do site não estão gravados.');
+    bloqueia('textos', 'textos', 'Os textos do site não estão gravados.');
   } else {
     const sec = (k) => (eObjecto(t[k]) ? t[k] : null);
     const topo = sec('topo');
-    if (!topo) bloqueia('textos.topo', E_TEXT, 'textos.topo', 'Faltam os textos do topo da página.');
+    if (!topo) bloqueia('textos.topo', 'textos.topo', 'Faltam os textos da capa.');
     else {
-      textoDoSite(topo.sobretitulo, 'textos.topo.sobretitulo', E_TEXT, 'textos.topo.sobretitulo', 'Topo › sobretítulo', TAMANHOS.titulo);
-      for (const k of ['titulo1', 'titulo2', 'titulo3']) textoDoSite(topo[k], `textos.topo.${k}`, E_TEXT, `textos.topo.${k}`, `Topo › título (${k.slice(-1)}.ª linha)`, TAMANHOS.titulo);
-      textoDoSite(topo.frase, 'textos.topo.frase', E_TEXT, 'textos.topo.frase', 'Topo › frase', TAMANHOS.frase, { linha: false });
+      textoDoSite(topo.sobretitulo, 'textos.topo.sobretitulo', 'textos.topo.sobretitulo', 'Capa › sobretítulo', TAMANHOS.titulo);
+      /* As três linhas do título: com mais de TAMANHOS.tituloCapa (45) numa linha, no telemóvel os
+         botões da capa saem do primeiro ecrã — pára, com uma chave sua («:comprido»; o aviso dos 80
+         de antes era «:tamanho»: uma chave, uma classe). */
+      for (const k of ['titulo1', 'titulo2', 'titulo3']) {
+        const n = k.slice(-1);
+        if (textoDoSite(topo[k], `textos.topo.${k}`, `textos.topo.${k}`, `Capa › título (${n}.ª linha)`, null) && topo[k].length > TAMANHOS.tituloCapa) {
+          bloqueia(`textos.topo.${k}:comprido`, `textos.topo.${k}`, `Título da capa, ${n}.ª linha: até ${TAMANHOS.tituloCapa} caracteres.`);
+        }
+      }
+      textoDoSite(topo.frase, 'textos.topo.frase', 'textos.topo.frase', 'Capa › frase', TAMANHOS.frase, { linha: false });
       // A frase em destaque e os destaques do topo saíram com a aparência C: não se conferem (um painel antigo ainda
       // aberto pode gravá-los, e nenhuma página os mostra).
     }
     /* As linhas dos pneus «Novos» e «Seminovos» (a aparência C, dez 2026):
        opcionais — vazias ou ausentes, a página mostra só o rótulo. */
     if (!ausente(t.pneus) && !eObjecto(t.pneus)) {
-      avisa('textos.pneus', E_TEXT, 'textos.pneus', 'As linhas dos pneus (Novos e Seminovos) não estão bem gravadas: a página não as mostra. Escreva-as outra vez.');
+      avisa('textos.pneus', 'textos.pneus', 'As linhas dos pneus (Novos e Seminovos) não estão bem gravadas: a página não as mostra. Escreva-as outra vez.');
     } else if (eObjecto(t.pneus)) {
       for (const [k, nome] of [['novos', 'Pneus › Novos'], ['seminovos', 'Pneus › Seminovos']]) {
-        textoDoSite(t.pneus[k], `textos.pneus.${k}`, E_TEXT, `textos.pneus.${k}`, nome, TAMANHOS.ponto, { obrigatorio: false });
+        textoDoSite(t.pneus[k], `textos.pneus.${k}`, `textos.pneus.${k}`, nome, TAMANHOS.ponto, { obrigatorio: false });
       }
     }
-    for (const [k, nome] of [['servicos', 'Serviços › frase'], ['contactos', 'Contactos › frase'], ['rodape', 'Rodapé › frase']]) {
+    for (const [k, nome] of [['servicos', 'Serviços › frase'], ['contactos', 'Página Contactos › frase'], ['rodape', 'Rodapé › frase']]) {
       const x = sec(k);
-      if (!x) bloqueia(`textos.${k}`, E_TEXT, `textos.${k}`, `Falta o texto: ${nome}.`);
-      else textoDoSite(x.frase, `textos.${k}.frase`, E_TEXT, `textos.${k}.frase`, nome, TAMANHOS.frase, { linha: false });
+      if (!x) bloqueia(`textos.${k}`, `textos.${k}`, `Falta o texto: ${nome}.`);
+      else textoDoSite(x.frase, `textos.${k}.frase`, `textos.${k}.frase`, nome, TAMANHOS.frase, { linha: false });
     }
     const sobre = sec('sobre');
-    if (!sobre) bloqueia('textos.sobre', E_TEXT, 'textos.sobre', 'Faltam os textos da secção Sobre.');
+    if (!sobre) bloqueia('textos.sobre', 'textos.sobre', 'Faltam os textos de «Visite-nos».');
     else {
-      textoDoSite(sobre.titulo, 'textos.sobre.titulo', E_TEXT, 'textos.sobre.titulo', 'Sobre › título', TAMANHOS.titulo);
-      listaDeTextos(sobre.paragrafos, 'textos.sobre.paragrafos', E_TEXT, 'textos.sobre.paragrafos', 'Sobre › parágrafos', TAMANHOS.paragrafo, { min: 1, maxItens: 6 });
-      listaDeTextos(sobre.pontos, 'textos.sobre.pontos', E_TEXT, 'textos.sobre.pontos', 'Sobre › pontos', TAMANHOS.ponto, { maxItens: 8 });
+      textoDoSite(sobre.titulo, 'textos.sobre.titulo', 'textos.sobre.titulo', 'Visite-nos › título', TAMANHOS.titulo);
+      listaDeTextos(sobre.paragrafos, 'textos.sobre.paragrafos', 'textos.sobre.paragrafos', 'Visite-nos › frase', TAMANHOS.paragrafo, { min: 1, maxItens: 6 });
+      listaDeTextos(sobre.pontos, 'textos.sobre.pontos', 'textos.sobre.pontos', 'Visite-nos › factos', TAMANHOS.ponto, { maxItens: 8 });
     }
   }
 
   // --- marcas --------------------------------------------------------------
-  if (!Array.isArray(s.marcas)) bloqueia('marcas', E_TEXT, 'marcas', 'Falta a lista das marcas.');
+  if (!Array.isArray(s.marcas)) bloqueia('marcas', 'marcas', 'Falta a lista das marcas.');
   else {
-    if (s.marcas.length === 0) avisa('marcas:vazia', E_TEXT, 'marcas', 'A lista das marcas está vazia.');
-    listaDeTextos(s.marcas, 'marcas', E_TEXT, 'marcas', 'Marcas', TAMANHOS.nomeMarca, { maxItens: 30 });
+    if (s.marcas.length === 0) avisa('marcas:vazia', 'marcas', 'A lista das marcas está vazia.');
+    listaDeTextos(s.marcas, 'marcas', 'marcas', 'Marcas', TAMANHOS.nomeMarca, { maxItens: 30 });
   }
 }
 
@@ -1028,13 +1061,22 @@ function problemasDoSite(lido, lista) {
 /* empresa.json — dados legais (fase A2). O dono edita-os no painel.   */
 /* ------------------------------------------------------------------ */
 
+/* A gaveta do painel onde se edita cada parte do empresa.json (o ecrã «Contactos e empresa», desde 1
+   dez 2026: «Dados da empresa» saiu). */
+const ECRAS_DA_EMPRESA = [
+  [/^(nome|denominacao|nif|capital_social|conservatoria)$/, 'Contactos e empresa › A empresa'],
+  [/^morada(\.|$)/, 'Contactos e empresa › Morada'],
+  [/^(geo|mapa)(\.|$)/, 'Contactos e empresa › Mapa'],
+  [/^(ral|livro_reclamacoes)(\.|$)/, 'Contactos e empresa › Reclamações'],
+];
+const ecraDaEmpresa = (campo) => ECRAS_DA_EMPRESA.find(([re]) => re.test(String(campo ?? '')))?.[1] ?? 'Contactos e empresa';
+
 function problemasDaEmpresa(lido, lista) {
   const ficheiro = FICHEIROS.empresa;
-  const ecra = 'Dados da empresa';
   if (lido.ilegivel) return;
   const e = lido.obj;
-  const bloqueia = (chave, campo, mensagem) => lista.push({ classe: 'bloqueia', chave: `empresa:${chave}`, ficheiro, ecra, campo, mensagem });
-  const avisa = (chave, campo, mensagem) => lista.push({ classe: 'avisa', chave: `empresa:${chave}`, ficheiro, ecra, campo, mensagem });
+  const bloqueia = (chave, campo, mensagem) => lista.push({ classe: 'bloqueia', chave: `empresa:${chave}`, ficheiro, ecra: ecraDaEmpresa(campo), campo, mensagem });
+  const avisa = (chave, campo, mensagem) => lista.push({ classe: 'avisa', chave: `empresa:${chave}`, ficheiro, ecra: ecraDaEmpresa(campo), campo, mensagem });
   if (!eObjecto(e)) { bloqueia('forma', undefined, 'Os dados da empresa não têm a forma certa. Só o Renato os pode corrigir.'); return; }
   const partido = caminhoPartido(e);
   if (partido !== null) bloqueia('texto-partido', partido, 'Um texto tem um carácter partido (metade de um emoji ou de um símbolo, de um copiar e colar). Apague-o e escreva outra vez.');
@@ -1122,7 +1164,10 @@ function problemasDaEmpresa(lido, lista) {
 /* Todos                                                               */
 /* ------------------------------------------------------------------ */
 
-const ECRA_DO_FICHEIRO = { products: 'Produtos', settings: 'Loja online', content: 'Fotografias do site', site: 'Contactos e horário', empresa: 'Dados da empresa' };
+/* O ecrã do painel de cada ficheiro, para o que não tem campo (um ficheiro ilegível ou em falta).
+   Desde 1 dez 2026 o painel arruma o conteúdo por página: as fotografias do site estão sobretudo
+   na «Página inicial», e os contactos e os dados da empresa num ecrã só. */
+const ECRA_DO_FICHEIRO = { products: 'Produtos', settings: 'Loja online', content: 'Página inicial', site: 'Contactos e empresa', empresa: 'Contactos e empresa' };
 
 /* problemas(dados, opcoes)
  *   dados:  { products, settings, content, site, empresa } — cada um é o TEXTO
