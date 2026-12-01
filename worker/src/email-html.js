@@ -62,6 +62,27 @@ export function bloco(htmlInterior, padding) {
   return `<tr><td class="p t2" style="padding:${padding || '24px 40px'};font-family:${FONTE_C};font-size:14px;line-height:22px;color:${TEXTO2};mso-line-height-rule:exactly;">${htmlInterior}</td></tr>`;
 }
 
+/** Um aviso destacado (fundo amarelo-claro, filete da marca à esquerda): só
+    para o que o dono TEM de fazer antes do resto. Preto sobre #FFF6CC = 17:1. */
+export function aviso(html) {
+  return `<tr><td class="p" style="padding:8px 40px 8px 40px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        <tr><td bgcolor="#FFF6CC" style="background-color:#FFF6CC;border-left:4px solid ${AMARELO};padding:14px 16px;font-family:${FONTE_C};font-size:15px;line-height:22px;font-weight:600;color:${PRETO};mso-line-height-rule:exactly;">${html}</td></tr>
+      </table>
+    </td></tr>`;
+}
+
+/** Pares rótulo / valor em duas colunas (o valor já vem em HTML: escapado, ou uma ligação). */
+export function ficha(pares) {
+  const linhas = pares.filter(Boolean).map(([rotulo, valor]) => `
+        <tr>
+          <td class="t2" style="padding:5px 16px 5px 0;vertical-align:top;white-space:nowrap;font-family:${FONTE_C};font-size:14px;line-height:21px;color:${TEXTO2};">${esc(rotulo)}</td>
+          <td class="t" style="padding:5px 0;vertical-align:top;font-family:${FONTE_C};font-size:15px;line-height:21px;color:${TEXTO};">${valor}</td>
+        </tr>`).join('');
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">${linhas}
+      </table>`;
+}
+
 /** Tabela de artigos + totais. Uma linha por artigo (bug de padding do Outlook). */
 export function tabelaArtigos(order) {
   const linhas = order.lines.map((l) => `
@@ -81,7 +102,10 @@ export function tabelaArtigos(order) {
   return `<tr><td class="p" style="padding:8px 40px 0 40px;">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">${linhas}
         ${menor('Subtotal', eur(order.subtotal_cents))}
-        ${menor(order.entrega === 'ctt' ? `Portes (${esc(order.weight_kg)} kg)` : 'Entrega', order.shipping_cents ? eur(order.shipping_cents) : 'Grátis')}
+        ${menor(order.entrega === 'ctt' ? `Portes (${esc(order.weight_kg)} kg)` : 'Entrega',
+    // Com os portes a combinar, NÃO são grátis: ainda não foram cobrados (até
+    // 1 dez 2026 a tabela dizia «Grátis» nesse caso).
+    order.shipping_quote_later ? 'A combinar' : order.shipping_cents ? eur(order.shipping_cents) : 'Grátis')}
         <tr>
           <td class="t" style="padding:12px 0 0 0;border-top:2px solid ${PRETO};font-family:${FONTE_T};font-size:18px;line-height:24px;font-weight:600;color:${PRETO};text-transform:uppercase;">Total pago</td>
           <td align="right" class="t" style="padding:12px 0 0 0;border-top:2px solid ${PRETO};font-family:${FONTE_T};font-size:18px;line-height:24px;font-weight:600;color:${PRETO};white-space:nowrap;">${eur(pago)}</td>
@@ -148,7 +172,7 @@ export function separador() {
  *                  mobile-webmail o display:none não funciona e este texto
  *                  aparece como primeira linha — tem de ser escrito para ser lido.
  */
-export function documento({ assunto, preheader, titulo, subtitulo, corpo, siteUrl }) {
+export function documento({ assunto, preheader, titulo, subtitulo, corpo, siteUrl, rodape = 'Recebeu este email porque fez uma encomenda em armazemdospneus.pt. É um email transacional.' }) {
   const base = (siteUrl || 'https://armazemdospneus.pt').replace(/\/+$/, '');
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html lang="pt-PT" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -217,7 +241,7 @@ ${corpo}
   </table>
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" class="w" style="width:600px;max-width:600px;">
     <tr><td align="center" class="t2" style="padding:20px 24px;font-family:${FONTE_C};font-size:12px;line-height:18px;color:${RODAPE};">
-      Recebeu este email porque fez uma encomenda em armazemdospneus.pt. É um email transacional.
+      ${esc(rodape)}
     </td></tr>
   </table>
 </td></tr>
