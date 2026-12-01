@@ -44,7 +44,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import worker from '../worker/src/index.js';
 import * as GW from '../worker/src/garantia.js';
-import { kvFalso, redeFalsa, palco, eventos } from '../worker/test/palco.mjs';
+import { kvFalso, redeFalsa, palco, eventos, pdfDoEmail, semQuebras } from '../worker/test/palco.mjs';
 import { ENV_HOJE } from '../worker/test/dados.mjs';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -288,8 +288,9 @@ try {
     const conf = emails.find((m) => /confirmada/.test(m.subject));
     const dono = emails.find((m) => /^\[Loja\]/.test(m.subject));
     const linha = `${pub(SEMI_CONTI).name} — 18 meses`;
-    certo(conf && conf.text.includes(`    ${linha}`) && conf.html.includes(`${pub(SEMI_CONTI).name} — <strong>18 meses</strong>`) && dono && dono.text.includes(`  ${linha}`),
-      'pago: a confirmação (texto e html) e o aviso ao dono dizem a garantia acordada do artigo');
+    // Desde 1 dez 2026 a garantia acordada vai no PDF da confirmação; o corpo remete para ele.
+    certo(conf && semQuebras(pdfDoEmail(conf)).includes(linha) && conf.text.includes('nos pneus seminovos, a que aceitou antes de pagar') && dono && dono.text.includes(`  ${linha}`),
+      'pago: a confirmação (no PDF) e o aviso ao dono dizem a garantia acordada do artigo');
     certo(fora.length === 0 && erros.length === 0, '   nenhum pedido para fora e nenhum erro na consola', [...fora, ...erros]);
     await ctx.close();
   }
