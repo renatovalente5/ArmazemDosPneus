@@ -542,8 +542,8 @@ try {
 
   /* ============================================================ 6d */
   /* FR2: com a loja aberta, o carrinho do cabeçalho só onde o cart.js carrega — o checkout (que tem o seu resumo), o
-     obrigado e a 404 levam o cabeçalho da C sem ele; o checkout continua a mostrar o formulário. */
-  secao('a loja aberta: o checkout, o obrigado e a 404 sem carrinho no cabeçalho');
+     obrigado, a 404 e as legais levam o cabeçalho da C sem ele; o checkout continua a mostrar o formulário. */
+  secao('a loja aberta: o checkout, o obrigado, a 404 e as legais sem carrinho no cabeçalho');
   {
     const w = novoWorker(BASE);
     const carrinho = noCarrinho(publicado, [JANTE, 1]);
@@ -551,7 +551,7 @@ try {
       const { ctx, page, fora, erros } = await novaPagina(BASE, w, { largura, altura });
       const mas = vigiarRespostas(page);
       await ctx.addInitScript((c) => { try { localStorage.setItem('ap-cart-v2', JSON.stringify(c)); } catch (e) { /* sem armazenamento */ } }, carrinho);
-      for (const pagina of ['checkout.html', 'obrigado.html', 'nao-existe/de-todo']) {
+      for (const pagina of ['checkout.html', 'obrigado.html', 'nao-existe/de-todo', 'legal/termos.html', 'legal/privacidade.html', 'legal/cookies.html', 'legal/livre-resolucao.html']) {
         await page.goto(`${BASE}/${pagina}`);
         if (pagina === 'checkout.html') await page.waitForSelector('#co-form:not([hidden])', { timeout: 5000 }).catch(() => {});
         await page.waitForTimeout(250);
@@ -590,8 +590,8 @@ try {
       const { ctx, page, fora, erros } = await novaPagina(BASE_B, w, { largura, altura });
       const mas = vigiarRespostas(page);
       await ctx.addInitScript((c) => { try { localStorage.setItem('ap-cart-v2', JSON.stringify(c)); } catch (e) { /* sem armazenamento */ } }, carrinho);
-      // As páginas da C, também o obrigado (sem ?session_id não pergunta nada ao Worker) e a 404.
-      for (const pagina of ['index.html', 'servicos.html', 'contactos.html', 'loja.html', 'checkout.html', 'obrigado.html', 'nao-existe/de-todo']) {
+      // Todas as páginas: também o obrigado (sem ?session_id não pergunta nada ao Worker), a 404 e as legais.
+      for (const pagina of ['index.html', 'servicos.html', 'contactos.html', 'loja.html', 'checkout.html', 'obrigado.html', 'nao-existe/de-todo', 'legal/termos.html', 'legal/privacidade.html', 'legal/cookies.html', 'legal/livre-resolucao.html']) {
         await page.goto(`${BASE_B}/${pagina}`);
         await page.waitForLoadState('load');
         await page.waitForTimeout(300);

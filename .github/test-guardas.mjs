@@ -1506,7 +1506,19 @@ try {
       return /cookie-banner|data-cookie/.test(t) || /<iframe/i.test(t) || !(/<svg class="mapa-c__desenho"/.test(t) || /data-fachada-mapa/.test(t));
     });
     certo(comPedido.length >= 1 && malPedido.length === 0, `sem banner de cookies, nenhum iframe no HTML, e o mapa (o desenho do OpenStreetMap ou a fachada): ${comPedido.join(', ')}`, malPedido.join(', '));
-    certo(ler('legal/cookies.html').includes(LC.textoSemCookies({ comMapa: true })), 'a política de cookies diz o textoSemCookies() da biblioteca');
+    /* O mapa dos Contactos é o desenho do OpenStreetMap dentro da página (1 dez 2026): já não há mapa da Google nem
+       nada a autorizar. A política de cookies diz só o textoSemCookies({ comMapa: false }) da biblioteca (a frase das
+       definições é a do mapa: sai), e as duas políticas deixam de falar do mapa. */
+    const artigo = (rel) => (ler(rel).match(/<article\b[\s\S]*?<\/article>/) || [''])[0];
+    const blocoCookies = (artigo('legal/cookies.html').match(/<!-- legal-comum:cookies-texto v[\d.]+ -->\n([\s\S]*?)\n\s*<!-- \/legal-comum:cookies-texto -->/) || [])[1];
+    certo(blocoCookies?.trim() === `<p>${LC.textoSemCookies({ comMapa: false })}</p>`, 'a política de cookies diz o textoSemCookies({ comMapa: false }) da biblioteca, e mais nada nesse bloco', blocoCookies);
+    const lido = (rel) => artigo(rel).replace(/<!--[\s\S]*?-->/g, '');   // o que o visitante lê (sem os comentários)
+    certo(!/mapa/i.test(lido('legal/cookies.html')) && !/mapa/i.test(lido('legal/privacidade.html')) && !/mapa-autorizado|fachada/i.test(artigo('legal/cookies.html')),
+      '   nem a política de cookies nem a de privacidade falam de mapa (nem da chave mapa-autorizado)');
+    const GOOGLE_SEM_MAPA = LC.destinatariosHtml({ alojamento: 'cloudflare', dns: 'cloudflare', email: 'google', mapas: null, whatsapp: true, facebookPage: true, envioEmails: 'resend', pagamentos: ['stripe'] })
+      .split('\n').find((l) => l.startsWith('<tr><td>Google'));
+    certo(GOOGLE_SEM_MAPA && artigo('legal/privacidade.html').includes(GOOGLE_SEM_MAPA) && /caixa de correio \(Gmail/.test(GOOGLE_SEM_MAPA),
+      '   na privacidade, a Google fica só com o Gmail: a linha é a da biblioteca sem o mapa (destinatariosHtml, mapas: null)', GOOGLE_SEM_MAPA);
     // A frase curta junto do formulário saiu a 8 nov 2026 (não é obrigatória): a política fica ligada no rodapé da mesma página.
     certo(comPedido.every((p) => ler(p).includes('href="legal/privacidade.html"')), 'as páginas do formulário de orçamento ligam para a política de privacidade (rodapé)');
     const priv = ler('legal/privacidade.html');
@@ -1642,6 +1654,49 @@ try {
     certo(/<img src="assets\/img\/logo-1200\.png" width="1200" height="543" alt="Armazém dos Pneus">/.test(cab || '') && /<img src="assets\/img\/logo-branco-1200\.png" width="1200" height="543" alt="Armazém dos Pneus"/.test(rod || '')
       && !/Gestão|backoffice/.test(rod || '') && !/NIF|<!--ap:denominacao-->|<!--ap:email-->|<!--ap:morada/.test(rod || ''),
       '   o logótipo original no cabeçalho e o de letras brancas no rodapé; o rodapé sem «Gestão» nem a firma, o NIF, o email ou a morada');
+  }
+
+  /* ================================================================== */
+  secao('o SEO: o sitemap, os canónicos e o noindex (as legais fora do Google)');
+  /* A regra do Renato para todos os sites (13 nov 2026): as páginas legais e de políticas com noindex e fora do sitemap,
+     sem Disallow no robots.txt (o Google tem de as ler para ver o noindex); no sitemap só as páginas de destino, cada
+     uma com o canónico igual ao <loc>, um título e uma descrição seus, e dados estruturados que se lêem. */
+  {
+    const NO_AR = 'https://armazemdospneus.pt/';
+    const DESTINO = { 'index.html': NO_AR, 'servicos.html': `${NO_AR}servicos.html`, 'contactos.html': `${NO_AR}contactos.html`, 'loja.html': `${NO_AR}loja.html` };
+    const sitemap = ler('sitemap.xml');
+    const locs = [...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
+    certo(JSON.stringify(locs) === JSON.stringify(Object.values(DESTINO)), 'o sitemap tem as 4 páginas de destino, e só elas: o início, Serviços, Contactos e a Loja', locs.join(' '));
+    const um = (t, re) => (t.match(re) || [])[1] ?? null;
+    const titulo = (t) => um(t, /<title>([^<]*)<\/title>/);
+    const descricao = (t) => um(t, /<meta name="description" content="([^"]*)"/);
+    const canonico = (t) => um(t, /<link rel="canonical" href="([^"]*)"/);
+    const robots = (t) => um(t, /<meta name="robots" content="([^"]*)"/);
+    const malDestino = Object.entries(DESTINO).filter(([rel, loc]) => { const t = ler(rel); return canonico(t) !== loc || !titulo(t) || !descricao(t) || robots(t) !== null; });
+    certo(malDestino.length === 0, '   cada uma com o canónico igual ao <loc>, um título e uma descrição, e sem noindex', malDestino.map(([r]) => r));
+    const titulos = Object.keys(DESTINO).map((r) => titulo(ler(r)));
+    const descricoes = Object.keys(DESTINO).map((r) => descricao(ler(r)));
+    certo(new Set(titulos).size === 4 && new Set(descricoes).size === 4, '   os títulos e as descrições não se repetem', titulos);
+    const fora = G.paginasHtml(RAIZ).filter((p) => !DESTINO[p]);
+    const semNoindex = fora.filter((p) => !/\bnoindex\b/.test(robots(ler(p)) || ''));
+    certo(fora.length === 7 && semNoindex.length === 0, `as outras ${fora.length} (as 4 legais, o checkout, o obrigado e a 404) com noindex: ${fora.join(', ')}`, semNoindex);
+    certo(robots(ler('legal/privacidade.html')) === 'noindex, follow' && ['legal/termos.html', 'legal/cookies.html', 'legal/livre-resolucao.html'].every((p) => robots(ler(p)) === 'noindex'),
+      '   as legais com noindex (a privacidade, como estava, com noindex, follow)');
+    certo(!locs.some((l) => fora.some((p) => l === NO_AR + p)), '   e nenhuma delas no sitemap');
+    const proibidos = ler('robots.txt').split('\n').map((l) => l.replace(/#.*/, '').trim()).filter((l) => /^disallow:/i.test(l)).map((l) => l.slice(9).trim()).filter(Boolean);
+    const tapadas = [...fora, ...Object.keys(DESTINO)].filter((p) => proibidos.some((d) => `/${p}`.startsWith(d)));
+    certo(/^User-agent: \*$/m.test(ler('robots.txt')) && /^Sitemap: https:\/\/armazemdospneus\.pt\/sitemap\.xml$/m.test(ler('robots.txt')) && tapadas.length === 0,
+      'o robots.txt não tapa nenhuma página (sem Disallow: o Google tem de ler o noindex) e aponta para o sitemap', tapadas);
+    const grafo = (rel) => { try { return [...ler(rel).matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].flatMap((m) => { const j = JSON.parse(m[1]); return j['@graph'] || [j]; }); } catch { return null; } };
+    const todas = G.paginasHtml(RAIZ);
+    const ilegiveis = todas.filter((p) => grafo(p) === null);
+    certo(ilegiveis.length === 0, `o JSON-LD das ${todas.length} páginas lê-se`, ilegiveis);
+    const tipos = (rel) => (grafo(rel) || []).flatMap((n) => [].concat(n['@type']));
+    const inicio = grafo('index.html') || [];
+    certo(inicio.some((n) => n['@id'] === `${NO_AR}#business`) && tipos('index.html').includes('WebSite') && tipos('index.html').includes('WebPage'),
+      '   o início tem o negócio (#business), o WebSite e o WebPage');
+    const migalhas = (rel) => (grafo(rel) || []).find((n) => n['@type'] === 'BreadcrumbList')?.itemListElement?.length ?? 0;
+    certo(migalhas('servicos.html') === 2 && migalhas('contactos.html') === 2 && migalhas('loja.html') === 2, '   Serviços, Contactos e a Loja têm o BreadcrumbList com 2 itens (Início › a página)');
   }
 
   /* ================================================================== */

@@ -4,14 +4,15 @@
      data/products.json no backoffice SEM que loja.html mude, portanto qualquer
      data escrita à mão fica errada — e o Google descarta lastmod que considere
      pouco fiável. Mentir é pior do que omitir.
-     checkout.html, obrigado.html e legal/privacidade.html ficam de fora: têm
-     noindex. Um URL com noindex no sitemap é contraditório — pede-se ao Google
-     que indexe e diz-se-lhe na página que não indexe — e a Search Console
-     reporta-o como erro ("URL enviado marcado como noindex"). -->
+     Só as páginas de destino. As páginas legais (termos, privacidade, cookies,
+     livre resolução), o checkout, o obrigado e a 404 ficam de fora: têm
+     noindex (as legais fora do Google é a regra para todos os sites). Um URL
+     com noindex no sitemap é contraditório — pede-se ao Google que indexe e
+     diz-se-lhe na página que não indexe — e a Search Console reporta-o como
+     erro ("URL enviado marcado como noindex"). -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://armazemdospneus.pt/</loc></url>
+  <url><loc>https://armazemdospneus.pt/servicos.html</loc></url>
+  <url><loc>https://armazemdospneus.pt/contactos.html</loc></url>
   <url><loc>https://armazemdospneus.pt/loja.html</loc></url>
-  <url><loc>https://armazemdospneus.pt/legal/termos.html</loc></url>
-  <url><loc>https://armazemdospneus.pt/legal/cookies.html</loc></url>
-  <url><loc>https://armazemdospneus.pt/legal/livre-resolucao.html</loc></url>
 </urlset>

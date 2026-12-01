@@ -556,7 +556,8 @@ certo('nunca mais de <span id="recap-max">30 dias</span>.' in co0 and '<span id=
 emp_feira = copy.deepcopy(EMPRESA)
 emp_feira['morada'].update(rua='Rua da Feira, 10', cp='4520-200', localidade='Santa Maria da Feira', concelho='Santa Maria da Feira')
 emp_feira['ral'] = {'nome': 'CICAP — Centro de Informação de Consumo e Arbitragem do Porto', 'url': 'https://www.cicap.pt'}
-termos_feira = visivel(I.injetar_html(HTML['legal/termos.html'], dados(empresa=emp_feira), 'legal/termos.html'))
+# O texto dos Termos (o <article>): a frase do rodapé é um texto do painel (Textos do site › Rodapé), não da morada.
+termos_feira = re.search(r'<article\b.*?</article>', visivel(I.injetar_html(HTML['legal/termos.html'], dados(empresa=emp_feira), 'legal/termos.html')), re.S).group(0)
 certo('Ovar' not in termos_feira and 'CICAP' in termos_feira and '4520-200 Santa Maria da Feira' in termos_feira,
       'Termos: a sede muda para Santa Maria da Feira e a RAL para o CICAP — nenhum «Ovar» escrito à mão fica a justificar a entidade',
       [l for l in termos_feira.split('\n') if 'Ovar' in l][:2])
@@ -771,14 +772,14 @@ certo(all(t.count('935 218 857') == 0 for t in pub.values()), '   e o 935 218 85
       {rel: t.count('935 218 857') for rel, t in pub.items() if '935 218 857' in t})
 certo(negocio(pub['index.html'])['telephone'] == '+351912345678', '   e o JSON-LD diz o número novo')
 pub = muda('segundo telefone vazio', 'tel:+351935218857', '932 948 572', site=c(lambda s: s['contactos'].pop('telefone2')), minimo=14)
-pub = muda('WhatsApp', 'https://wa.me/351912000111', 'wa.me/351935218857', site=c(lambda s: s['contactos'].update(whatsapp='351912000111')), minimo=21)
+pub = muda('WhatsApp', 'https://wa.me/351912000111', 'wa.me/351935218857', site=c(lambda s: s['contactos'].update(whatsapp='351912000111')), minimo=25)
 certo(all('content="351912000111"' in t for t in pub.values()), '   e a meta ap:whatsapp de cada página também (todas: a do Pages CMS, sem metas, saiu)')
-pub = muda('email', 'loja@exemplo.pt', SITE['contactos']['email'], site=c(lambda s: s['contactos'].update(email='loja@exemplo.pt')), minimo=22)
+pub = muda('email', 'loja@exemplo.pt', SITE['contactos']['email'], site=c(lambda s: s['contactos'].update(email='loja@exemplo.pt')), minimo=14)
 certo(em_todas(pub, 'mailto:loja@exemplo.pt') == em_todas(HOJE, 'mailto:' + SITE['contactos']['email']), '   e cada mailto:')
 muda('nota da chamada', '(Chamada para a rede fixa nacional)', 'rede móvel', site=c(lambda s: s['contactos'].update(nota_chamada='(Chamada para a rede fixa nacional)')), minimo=19)
-pub = muda('Facebook vazio', 'rodape__frase', 'facebook.com/armazem', site=c(lambda s: s['contactos'].update(facebook='')), minimo=7)
+pub = muda('Facebook vazio', 'rodape__frase', 'facebook.com/armazem', site=c(lambda s: s['contactos'].update(facebook='')), minimo=11)
 certo('sameAs' not in negocio(pub['index.html']), '   e o sameAs sai do JSON-LD')
-muda('Facebook mudado', 'https://www.facebook.com/outra.pagina/', 'facebook.com/armazem', site=c(lambda s: s['contactos'].update(facebook='https://www.facebook.com/outra.pagina/')), minimo=8)
+muda('Facebook mudado', 'https://www.facebook.com/outra.pagina/', 'facebook.com/armazem', site=c(lambda s: s['contactos'].update(facebook='https://www.facebook.com/outra.pagina/')), minimo=12)
 pub = muda('rua', 'Rua Nova, 12', 'Travessa do Navega', empresa=e_(lambda e: e['morada'].update(rua='Rua Nova, 12')), minimo=9)
 certo(em_todas(pub, 'Navega%20436') == 0 and negocio(pub['index.html'])['address']['streetAddress'] == 'Rua Nova, 12', '   nenhuma ligação procura a rua antiga, e o JSON-LD diz a rua nova')
 # Sem o mapa do painel nem as coordenadas, «Como chegar» (o início e os Contactos) vai pela morada: a nova.
@@ -790,9 +791,9 @@ pub = muda('localidade e concelho iguais', '4000-123 Porto<', '3885-183', empres
 certo('Porto, Porto' not in ''.join(pub.values()), '   «Porto, Porto» não se repete: o concelho só aparece quando é outro')
 certo('Motivar &amp; Lucrar, Unipessoal, Lda. · NIF 516324950 · Travessa do Navega, 436 F, 3885-183 Arada, Ovar' in HOJE.get('contactos.html', ''),
       'Contactos: a identificação da empresa (denominação, NIF e morada), que saiu do rodapé')
-pub = muda('NIF', '500000000', '516324950', empresa=e_(lambda e: e.update(nif='500000000')), minimo=9)
+pub = muda('NIF', '500000000', '516324950', empresa=e_(lambda e: e.update(nif='500000000')), minimo=5)
 certo('NIF 500000000' in pub.get('contactos.html', ''), '   e nos Contactos')
-pub = muda('denominação', 'Outra Empresa, Lda.', 'Motivar', empresa=e_(lambda e: e.update(denominacao='Outra Empresa, Lda.')), minimo=10)
+pub = muda('denominação', 'Outra Empresa, Lda.', 'Motivar', empresa=e_(lambda e: e.update(denominacao='Outra Empresa, Lda.')), minimo=6)
 certo('<p class="empresa">Outra Empresa, Lda. · NIF' in pub.get('contactos.html', ''), '   e nos Contactos')
 pub = muda('nome', 'Pneus do Norte', '«Armazém dos Pneus»', empresa=e_(lambda e: e.update(nome='Pneus do Norte')), minimo=15)
 # Grupo 1 da auditoria legal (22 out 2026): os Termos listam os centros RAL de
@@ -1190,7 +1191,9 @@ def git_texto(*a):
     return r.stdout if r.returncode == 0 else None
 
 
-marcas = lambda t: re.findall(r'<!--\s*/?ap:[^>]*?-->|data-ap-[a-z-]+="[^"]*"', t)
+# Só no <article> (o texto dos Termos): o cabeçalho e o rodapé mudaram de roupa com a aparência C (dez 2026).
+artigo = lambda t: (re.search(r'<article\b.*?</article>', t or '', re.S) or re.search(r'$', '')).group(0)
+marcas = lambda t: re.findall(r'<!--\s*/?ap:[^>]*?-->|data-ap-[a-z-]+="[^"]*"', artigo(t))
 mudou = (git_texto('log', '--reverse', '--format=%H', '-S', 'nunca inferior a 18 meses', '--', 'legal/termos.html') or '').split()
 antes_t = git_texto('show', f'{mudou[0]}^:legal/termos.html' if mudou else 'HEAD:legal/termos.html')
 depois_t = git_texto('show', f'{mudou[0]}:legal/termos.html') if mudou else HTML['legal/termos.html']
@@ -1205,7 +1208,7 @@ def subsequencia(a, b):
 GRUPO1_TIROU = {'<!--ap:ral-->', '<!--/ap:ral-->'}
 certo(antes_t is not None and 'segunda mão' in antes_t and len(marcas(antes_t)) > 30 and marcas(antes_t) == marcas(depois_t)
       and subsequencia([x for x in marcas(depois_t) if x not in GRUPO1_TIROU], marcas(HTML['legal/termos.html'])),
-      f'os {len(marcas(depois_t or ""))} marcadores <!--ap:…--> e data-ap-* dos Termos de {mudou[0][:7] if mudou else "HEAD"} são os de antes dessa mudança, e continuam todos (menos o ap:ral do grupo 1), pela mesma ordem')
+      f'os {len(marcas(depois_t or ""))} marcadores <!--ap:…--> e data-ap-* do texto dos Termos (o <article>) de {mudou[0][:7] if mudou else "HEAD"} são os de antes dessa mudança, e continuam todos (menos o ap:ral do grupo 1), pela mesma ordem')
 # A mesma cláusula em mais nenhum sítio: as páginas, os emails do Worker e a documentação.
 onde = {rel: HTML[rel] for rel in PAGINAS}
 onde.update({p.relative_to(RAIZ).as_posix(): p.read_text(encoding='utf-8') for p in (RAIZ / 'worker' / 'src').glob('*.js')})
