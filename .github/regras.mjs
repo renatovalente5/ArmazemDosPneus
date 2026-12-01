@@ -429,7 +429,7 @@ const NOMES_CAMPOS = {
   label_fuel: 'combustível (A a E)', label_grip: 'piso molhado (A a E)', label_noise_class: 'classe de ruído (A a C)',
   label_noise_db: 'ruído em dB (50 a 99)', eprel_id: 'n.º EPREL', dot: 'DOT (4 algarismos)',
   tread_mm: 'sulco (1,6 a 20 mm)', warranty_months: 'garantia (18 a 36 meses)',
-  featured: '«Destaque na página inicial»', hidden: '«Escondido (artigo de teste)»',
+  featured: '«Destaque na loja»', hidden: '«Escondido (artigo de teste)»',
   snow_3pmsf: '«Neve (3PMSF)»', ice_grip: '«Gelo»',
 };
 

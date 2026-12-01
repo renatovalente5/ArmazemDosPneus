@@ -462,6 +462,13 @@ try {
   }
   // O caso da maiúscula tem de ter lá um ficheiro com maiúsculas para provar alguma coisa.
   certo(R.problemas({ ...TEXTO, products: { products: [{ ...HOJE.products.products[JANTE], image: '/assets/uploads/IMG_1234.JPG' }] } }, { imagemExiste: () => true }).every((p) => p.efeito !== 'sem_imagem'), 'IMG_1234.JPG aceita-se pela forma');
+  /* O «Destaque» de um produto já não é da página inicial (a aparência C não tem produtos no início): na loja, o
+     cartão leva a etiqueta «Destaque». A mensagem diz o nome que o painel mostra. */
+  {
+    const d = dadosDeHoje(); delete d.products.products[JANTE].featured;
+    const m = R.problemas(d, { imagemExiste: existeHoje }).find((p) => p.chave === 'produto:jante-liga-leve-16-5x112-et45:booleano-featured')?.mensagem ?? '';
+    certo(/«Destaque na loja»/.test(m) && !/página inicial/.test(m), 'o «Destaque» de um produto chama-se «Destaque na loja» (o início já não mostra produtos)', m);
+  }
 
   // O CLI: cada produto partido sai com 0; cada «bloqueia» sai com 1.
   let cliProdutos = 0; let cliBloqueia = 0; const cliFalhas = [];
