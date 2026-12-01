@@ -1489,8 +1489,11 @@ try {
     };
     const foraDoRodape = paginas.filter((p) => !soNoRodape(ler(p)));
     certo(foraDoRodape.length === 0, '   só no rodapé, uma vez por página (nem nos Contactos nem nos Termos)', foraDoRodape);
-    certo(!paginas.some((p) => /lr-botao/.test(ler(p))) && !/(^|\})\s*\.lr-discreto[^{}]*\{[^}]*(opacity|background)/m.test(ler('assets/css/styles.css').replace(/\/\*[\s\S]*?\*\//g, '')),
-      '   sem o botão com caixa, e sem nada que o esbata (o Renato quer o discreto)');
+    /* A folha da aparência C (assets/css/site.css) e, enquanto existir, a de antes (styles.css, sai na Tarefa 11). */
+    const folhas = ['assets/css/site.css', 'assets/css/styles.css'].filter((f) => existsSync(join(RAIZ, f)));
+    const esbate = (f) => /(^|\})\s*[^{}]*\.lr-discreto[^{}]*\{[^}]*(opacity|background)/m.test(ler(f).replace(/\/\*[\s\S]*?\*\//g, ''));
+    certo(!paginas.some((p) => /lr-botao/.test(ler(p))) && folhas.includes('assets/css/site.css') && !folhas.some(esbate),
+      `   sem o botão com caixa, e sem nada que o esbata (o Renato quer o discreto): ${folhas.join(', ')}`);
     const semLigacoes = paginas.filter((p) => !['termos.html#entrega"', 'livre-resolucao.html"', 'termos.html#cancelamento"'].every((h) => ler(p).includes(h)));
     certo(semLigacoes.length === 0, 'o rodapé de todas as páginas liga para envios, devoluções e reembolsos, e cancelamento', semLigacoes);
 
@@ -1521,6 +1524,79 @@ try {
     // (o Renato, 8 nov 2026).
     certo(!comFicha.includes('Excelente') && !(await cartoes([{ ...bateria, ...ficha, description: 'Polaridade + à direita, caixa L2.' }])).includes('Polaridade + à direita, caixa L2.'), '   a descrição fica para o resumo do checkout, não no cartão');
     certo(/it\.description/.test(ler('assets/js/checkout.js')), '   e o resumo do checkout mostra-a');
+  }
+
+  /* ================================================================== */
+  secao('a aparência C: o site.js no vm (o «Aberto agora» e a mensagem do pedido de orçamento)');
+  /* O assets/js/site.js verdadeiro, num vm SEM document: as duas funções puras
+     ficam em window antes de qualquer acesso ao DOM, e sem document o resto não
+     corre. A hora é a de Lisboa, venha o relógio de onde vier. */
+  {
+    const temJs = existsSync(join(RAIZ, 'assets', 'js', 'site.js'));
+    const caixa = { window: {} };
+    let erro = '';
+    if (temJs) { try { vm.runInNewContext(ler('assets/js/site.js'), caixa); } catch (e) { erro = String(e); } }
+    certo(temJs && !erro && typeof caixa.window.APHorario?.estado === 'function' && typeof caixa.window.APOrcamento?.mensagem === 'function',
+      'assets/js/site.js corre num vm sem document e deixa window.APHorario.estado e window.APOrcamento.mensagem', temJs ? erro : 'não existe');
+    const estado = caixa.window.APHorario?.estado ?? (() => ({}));
+    const mensagem = caixa.window.APOrcamento?.mensagem ?? (() => '');
+    const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const ver = (h, quando) => { try { return estado(h, new Date(quando)); } catch (e) { return String(e); } };
+    // O horário de hoje (data/site.json), como o data-horario da página o traz.
+    const DIA = [['09:00', '19:00']];
+    const H = { seg: DIA, ter: DIA, qua: DIA, qui: DIA, sex: DIA, sab: [['09:00', '13:00']], dom: [] };
+    certo(eq(ver(H, '2026-12-07T10:00:00Z'), { aberto: true, texto: 'Aberto agora · fecha às 19:00' }), 'segunda, 10:00 em Lisboa: aberto, «Aberto agora · fecha às 19:00»', JSON.stringify(ver(H, '2026-12-07T10:00:00Z')));
+    certo(ver(H, '2026-12-07T07:30:00Z').texto === 'Fechado · abre hoje às 9:00' && ver(H, '2026-12-07T07:30:00Z').aberto === false, 'segunda, 7:30: «Fechado · abre hoje às 9:00»', JSON.stringify(ver(H, '2026-12-07T07:30:00Z')));
+    certo(ver(H, '2026-12-05T14:00:00Z').texto === 'Fechado · abre segunda às 9:00', 'sábado à tarde: «Fechado · abre segunda às 9:00»', JSON.stringify(ver(H, '2026-12-05T14:00:00Z')));
+    certo(ver(H, '2026-12-06T12:00:00Z').texto === 'Fechado · abre segunda às 9:00', 'domingo ao meio-dia: «Fechado · abre segunda às 9:00»', JSON.stringify(ver(H, '2026-12-06T12:00:00Z')));
+    certo(ver(H, '2026-12-07T19:00:00Z').texto === 'Fechado · abre terça às 9:00', 'segunda, 19:00 em ponto: já fechou, «abre terça às 9:00»', JSON.stringify(ver(H, '2026-12-07T19:00:00Z')));
+    certo(ver(H, '2026-07-06T08:30:00Z').texto === 'Aberto agora · fecha às 19:00', 'hora de verão: 8:30 UTC são 9:30 em Lisboa, aberto', JSON.stringify(ver(H, '2026-07-06T08:30:00Z')));
+    certo(ver({ ...H, seg: [['09:00', '13:00'], ['14:30', '19:00']] }, '2026-12-07T13:45:00Z').texto === 'Fechado · abre hoje às 14:30', 'dois períodos, à hora de almoço: «Fechado · abre hoje às 14:30»', JSON.stringify(ver({ ...H, seg: [['09:00', '13:00'], ['14:30', '19:00']] }, '2026-12-07T13:45:00Z')));
+    certo(ver({ ...H, seg: [['14:30', '19:00'], ['08:30', '12:30']] }, '2026-12-07T07:00:00Z').texto === 'Fechado · abre hoje às 8:30', '   os períodos por qualquer ordem: abre no primeiro do dia');
+    certo(eq(ver({ seg: [], ter: [], qua: [], qui: [], sex: [], sab: [], dom: [] }, '2026-12-07T10:00:00Z'), { aberto: false, texto: 'Fechado' }) && eq(ver({}, '2026-12-07T10:00:00Z'), { aberto: false, texto: 'Fechado' }),
+      'uma semana sem horas (ou sem dados): «Fechado», sem erro');
+    certo(mensagem({ nome: 'Ana', servico: 'Travões', medida: '205/55 R16', mensagem: 'Duas rodas.' }) === 'Olá! Sou Ana. Preciso de: Travões. Medida do pneu: 205/55 R16. Duas rodas. Podem dar-me um orçamento?',
+      'a mensagem do WhatsApp: nome, serviço, medida e mensagem', mensagem({ nome: 'Ana', servico: 'Travões', medida: '205/55 R16', mensagem: 'Duas rodas.' }));
+    certo(mensagem({ nome: 'Ana', servico: '', medida: '', mensagem: '' }) === 'Olá! Sou Ana. Podem dar-me um orçamento?', '   só com o nome: «Olá! Sou Ana. Podem dar-me um orçamento?»');
+    certo(mensagem({ nome: '  Ana  ', servico: 'Pneus', medida: '   ', mensagem: ' Duas rodas. ' }) === 'Olá! Sou Ana. Preciso de: Pneus. Duas rodas. Podem dar-me um orçamento?', '   os espaços à volta não contam (uma medida só de espaços fica de fora)');
+  }
+
+  /* ================================================================== */
+  secao('a aparência C: a folha, as letras e os logótipos (assets/css/site.css, ao lado dos de antes)');
+  {
+    const temCss = existsSync(join(RAIZ, 'assets', 'css', 'site.css'));
+    const css = temCss ? ler('assets/css/site.css') : '';
+    const js = existsSync(join(RAIZ, 'assets', 'js', 'site.js')) ? ler('assets/js/site.js') : '';
+    certo(temCss && js, 'assets/css/site.css e assets/js/site.js existem');
+    /* Nenhum pedido para fora: fora dos comentários, nenhum http (nem //) na folha — os desenhos em data: não
+       pedem nada — e, no JS, só o https://wa.me/ do pedido de orçamento. */
+    const cssSemNada = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\(\s*"data:[^"]*"\s*\)|url\(\s*'data:[^']*'\s*\)|url\(\s*data:[^)]*\)/g, 'url()');
+    const jsSemComentarios = js.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/.*$/gm, '$1');
+    const urlsJs = [...jsSemComentarios.matchAll(/https?:\/\/[^\s'"`)]*/g)].map((m) => m[0]);
+    certo(temCss && !/https?:|url\(\s*['"]?\/\/|@import/i.test(cssSemNada), 'a folha não pede nada para fora (letras alojadas, nenhum @import nem http)');
+    certo(js && urlsJs.length > 0 && urlsJs.every((u) => u.startsWith('https://wa.me/')), '   e o JS só fala do https://wa.me/ (o pedido de orçamento)', urlsJs.join(' '));
+    const faces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]);
+    const face = (familia, ficheiro, peso) => faces.some((f) => f.includes(`font-family: '${familia}'`) && f.includes(`url(../fonts/${ficheiro})`) && (!peso || new RegExp(`font-weight:\\s*${peso}\\b`).test(f)));
+    certo(face('Anybody', 'anybody-latin.woff2') && existsSync(join(RAIZ, 'assets', 'fonts', 'anybody-latin.woff2'))
+      && existsSync(join(RAIZ, 'assets', 'fonts', 'OFL-anybody.txt')) && /SIL Open Font License/.test(ler('assets/fonts/OFL-anybody.txt')),
+      'a Anybody vem de ../fonts/anybody-latin.woff2 (alojada), e a licença OFL está ao lado (OFL-anybody.txt)');
+    certo(face('Oswald', 'oswald-600.woff2', 600) && face('Oswald', 'oswald-700.woff2', 700), '   a Oswald 600 e 700 é a do site (../fonts/)');
+    const png = (rel) => { try { const b = readFileSync(join(RAIZ, rel)); return b.toString('latin1', 12, 16) === 'IHDR' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; } catch { return null; } };
+    certo(JSON.stringify([png('assets/img/logo-1200.png'), png('assets/img/logo-branco-1200.png')]) === '[[1200,543],[1200,543]]',
+      'os dois logótipos da C (o original e o de letras brancas), o mesmo desenho a 1200 × 543', JSON.stringify([png('assets/img/logo-1200.png'), png('assets/img/logo-branco-1200.png')]));
+    const pequenas = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => Number(m[1])).filter((n) => n < 12);
+    certo(temCss && pequenas.length === 0, 'nenhuma letra abaixo dos 12 px na folha', pequenas.join(', '));
+    /* O que o injector escreve (os marcadores da C, Tarefa 3) e as peças que se juntam às páginas: cada classe com a
+       sua regra na folha. */
+    const vestidas = ['sobre__grupo', 'capa__linha', 'capa__caixa', 'capa__caixa--desce', 'capa__caixa--acento', 'marcas__lista', 'servico', 'servico__nome',
+      'servico__frase', 'servico__wa', 'visita__frase', 'factos', 'horario__linhas', 'horario__nota', 'horario__estado', 'contacto__valor', 'nota-chamada',
+      'etiqueta', 'fila__lista', 'grelha-servicos', 'mapa-c', 'mapa-c__credito', 'mapa-c__ligacao', 'lr-discreto', 'container', 'btn--ghost', 'field',
+      'co__card', 'co__done', 'co-item', 'legal', 'legal-box', 'destinatarios', 'pcard--more', 'pcard__eprel', 'produtos--fila'];
+    const semRegra = vestidas.filter((c) => !new RegExp(`\\.${c.replace(/-/g, '\\-')}(?![\\w-])[^{}]*\\{`).test(css.replace(/\/\*[\s\S]*?\*\//g, '')));
+    certo(temCss && semRegra.length === 0, 'a folha veste o que o injector escreve e as peças das páginas (o checkout, o obrigado, as legais, a loja)', semRegra.join(', '));
+    certo(/\.marcas:not\(:has\(li\)\)\s*\{[^}]*display:\s*none/.test(css) && /\.pneu__linha:empty\s*\{[^}]*display:\s*none/.test(css),
+      '   sem marcas, a faixa preta não aparece; uma linha dos pneus vazia também não');
+    certo(/\.topo:has\(\.nav__cart\)\s+\.topo__orcamento span/.test(css) && !/topo--loja|c-cabecalho-preto/.test(css), '   o «Orçamento» só com o desenho num ecrã estreito quando há carrinho (sem classes da loja no cabeçalho)');
   }
 
   /* ================================================================== */
