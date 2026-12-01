@@ -116,7 +116,29 @@ export const TAMANHOS = {
   /* A ficha de segurança do produto (GPSR, art. 19.º; grupo 1 da auditoria
      legal, 22 out 2026): opcional, e só avisa. */
   fabricante: 120, moradaFabricante: 200, emailFabricante: 160, responsavelUE: 300, referenciaProduto: 60, avisosSeguranca: 1000,
+  /* A descrição de uma fotografia do site (o alt: serve a quem não a vê). */
+  altFoto: 160,
 };
+
+/* OS LUGARES DAS FOTOGRAFIAS DO SITE (data/content.json), de cima para baixo
+   — a aparência C (dez 2026). Cada fotografia é { image: '/assets/uploads/…',
+   alt?: '…' }: o alt é opcional (sem ele, a publicação escreve uma frase do
+   lugar). Uma fila (lista: true) leva de min a max fotografias; fora disso, só
+   avisa. Todos os lugares são OPCIONAIS menos o «sobre»: um que falte deixa a
+   página com as de reserva, as fotografias verdadeiras de
+   assets/uploads/fotos/ (os dados de antes e um painel antigo ainda aberto não
+   os têm). O .github/injetar-imagens.py repete esta lista (LUGARES, com o lado
+   a que reduz cada uma) e o .github/test-guardas.mjs confere que são a mesma.
+   O «hero» (a fotografia do topo de antes) fica à parte, como estava, até a
+   página nova deixar de o usar. */
+export const FOTOS_DO_SITE = Object.freeze([
+  { chave: 'capa', caminho: ['capa', 'fotos'], lista: true, min: 3, max: 12, nome: 'as fotografias da capa' },
+  { chave: 'pneus-novos', caminho: ['pneus', 'novos'], lista: false, nome: 'a fotografia dos pneus novos' },
+  { chave: 'pneus-seminovos', caminho: ['pneus', 'seminovos'], lista: false, nome: 'a fotografia dos pneus seminovos' },
+  { chave: 'sobre', caminho: ['sobre'], lista: false, obrigatoria: true, nome: 'a fotografia de «Visite-nos»' },
+  { chave: 'servicos', caminho: ['servicos', 'fotos'], lista: true, min: 3, max: 12, nome: 'as fotografias da página Serviços' },
+  { chave: 'loja', caminho: ['loja', 'fotos'], lista: true, min: 3, max: 12, nome: 'as fotografias da Loja em «Brevemente»' },
+].map((l) => Object.freeze({ ...l, caminho: Object.freeze([...l.caminho]) })));
 
 /* OS CAMPOS DA FICHA DE SEGURANÇA DE UM PRODUTO (Regulamento (UE) 2023/988,
    art. 19.º; DL 69/2005): o fabricante (nome, morada, email), o responsável na
@@ -741,6 +763,45 @@ function problemasDasDefinicoes(lido, lista) {
 /* content.json                                                        */
 /* ------------------------------------------------------------------ */
 
+/* O valor no caminho de um lugar (FOTOS_DO_SITE): { ausente: true } quando
+   falta (ou é null) ele ou um dos de cima; { mau: true } quando um dos de cima
+   não é um objecto; senão { valor }. */
+function noLugar(c, caminho) {
+  let v = c;
+  for (const k of caminho) {
+    if (ausente(v)) return { ausente: true };
+    if (!eObjecto(v)) return { mau: true };
+    v = v[k];
+  }
+  return ausente(v) ? { ausente: true } : { valor: v };
+}
+const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+/* «a fotografia n.º 3 da capa» (numa fila) ou o nome do lugar (numa solta). */
+const umaFotografia = (lugar, n) => (lugar.lista ? `a fotografia n.º ${n} ${lugar.nome.replace(/^as fotografias /, '')}` : lugar.nome);
+
+/* fotografiasDoConteudo(content) — as fotografias do site, pela ordem de
+   FOTOS_DO_SITE: [{ chave, indice, imagem, alt }]. `content` é o objecto ou o
+   texto do data/content.json (ilegível: []). indice: a posição na fila (desde
+   0), ou null numa solta. imagem: o caminho tal como está gravado; alt: '' sem
+   descrição. Fica de fora o que não tem fotografia (uma fila que não é lista,
+   um item sem image) e o «hero» de antes. O painel usa-a para as fotografias
+   que estão em uso e para as que desapareceram. */
+export function fotografiasDoConteudo(content) {
+  let c = content;
+  if (typeof c === 'string') { try { c = JSON.parse(c); } catch { return []; } }
+  if (!eObjecto(c)) return [];
+  const out = [];
+  for (const lugar of FOTOS_DO_SITE) {
+    const { valor } = noLugar(c, lugar.caminho);
+    const itens = lugar.lista ? (Array.isArray(valor) ? Array.from(valor, (x, i) => [x, i]) : []) : [[valor, null]];
+    for (const [x, indice] of itens) {
+      if (!eObjecto(x) || typeof x.image !== 'string' || x.image.trim() === '') continue;
+      out.push({ chave: lugar.chave, indice, imagem: x.image, alt: typeof x.alt === 'string' ? x.alt : '' });
+    }
+  }
+  return out;
+}
+
 function problemasDoConteudo(lido, lista, { imagemExiste }) {
   const ficheiro = FICHEIROS.content;
   const ecra = 'Fotografias do site';
@@ -750,12 +811,49 @@ function problemasDoConteudo(lido, lista, { imagemExiste }) {
     lista.push({ classe: 'bloqueia', chave: 'content:forma', ficheiro, ecra, mensagem: 'As fotografias do site não têm a forma certa. Só o Renato as pode corrigir.' });
     return;
   }
-  for (const [sec, nome] of [['hero', 'do topo'], ['sobre', 'da secção Sobre']]) {
-    const img = eObjecto(c[sec]) ? c[sec].image : undefined;
-    const campo = `${sec}.image`;
-    if (vazio(img)) lista.push({ classe: 'bloqueia', chave: `content:${campo}`, ficheiro, ecra, campo, mensagem: `Falta a fotografia ${nome}.` });
-    else if (!caminhoDeImagem(img)) lista.push({ classe: 'bloqueia', chave: `content:${campo}`, ficheiro, ecra, campo, mensagem: `A fotografia ${nome} não é um ficheiro da pasta das fotografias do site. Escolha outra.` });
-    else if (imagemExiste && !imagemExiste(img)) lista.push({ classe: 'bloqueia', chave: `content:${campo}`, ficheiro, ecra, campo, mensagem: `A fotografia ${nome} foi apagada. Escolha outra.` });
+  const bloqueia = (chave, campo, mensagem) => lista.push({ classe: 'bloqueia', chave: `content:${chave}`, ficheiro, ecra, campo, mensagem });
+  const avisa = (chave, campo, mensagem) => lista.push({ classe: 'avisa', chave: `content:${chave}`, ficheiro, ecra, campo, mensagem });
+
+  /* A fotografia do topo de antes, como estava (obrigatória): a página inicial
+     de hoje mostra-a. Sai quando a página nova deixar de a usar. */
+  const hero = eObjecto(c.hero) ? c.hero.image : undefined;
+  if (vazio(hero)) bloqueia('hero.image', 'hero.image', 'Falta a fotografia do topo.');
+  else if (!caminhoDeImagem(hero)) bloqueia('hero.image', 'hero.image', 'A fotografia do topo não é um ficheiro da pasta das fotografias do site. Escolha outra.');
+  else if (imagemExiste && !imagemExiste(hero)) bloqueia('hero.image', 'hero.image', 'A fotografia do topo foi apagada. Escolha outra.');
+
+  /* Uma fotografia: presente, tem de ser um ficheiro da pasta das fotografias
+     que exista (a publicação pára numa que falte); a descrição, se a houver, é
+     texto de até TAMANHOS.altFoto caracteres. */
+  const umaFoto = (x, chave, campo, frase) => {
+    const img = eObjecto(x) ? x.image : undefined;
+    if (vazio(img)) bloqueia(`${chave}.image`, `${campo}.image`, `Falta ${frase}.`);
+    else if (!caminhoDeImagem(img)) bloqueia(`${chave}.image`, `${campo}.image`, `${maiuscula(frase)} não é um ficheiro da pasta das fotografias do site. Escolha outra.`);
+    else if (imagemExiste && !imagemExiste(img)) bloqueia(`${chave}.image`, `${campo}.image`, `${maiuscula(frase)} foi apagada. Escolha outra.`);
+    const alt = eObjecto(x) ? x.alt : undefined;
+    if (ausente(alt)) return;
+    if (typeof alt !== 'string' || RE_PARTIDO.test(alt)) avisa(`${chave}.alt`, `${campo}.alt`, `A descrição d${frase} tem de ser texto (escreva-a outra vez): sem ela, o site usa uma frase do lugar.`);
+    else if (alt.length > TAMANHOS.altFoto) avisa(`${chave}.alt`, `${campo}.alt`, `A descrição d${frase} tem mais de ${TAMANHOS.altFoto} caracteres.`);
+  };
+
+  /* Os lugares da aparência C. Ausente, nada: a página fica com as de reserva.
+     O «sobre» é obrigatório e mantém as mensagens de antes («secção Sobre»). */
+  for (const lugar of FOTOS_DO_SITE) {
+    const cam = lugar.caminho.join('.');
+    const r = noLugar(c, lugar.caminho);
+    if (!lugar.lista) {
+      if (r.ausente && !lugar.obrigatoria) continue;
+      umaFoto(r.valor, cam, cam, lugar.chave === 'sobre' ? 'a fotografia da secção Sobre' : lugar.nome);
+      continue;
+    }
+    if (r.ausente) continue;
+    const Nome = maiuscula(lugar.nome);
+    if (r.mau || !Array.isArray(r.valor)) { bloqueia(cam, cam, `${Nome} não têm a forma certa (não são uma lista). Só o Renato as pode corrigir.`); continue; }
+    const fotos = r.valor;
+    if (fotos.length === 0) bloqueia(`${cam}:vazia`, cam, `${Nome}: a fila está vazia. Junte pelo menos ${lugar.min}.`);
+    else if (fotos.length < lugar.min) avisa(`${cam}:poucas`, cam, `${Nome}: a fila só tem ${fotos.length}. Junte até ter pelo menos ${lugar.min}.`);
+    else if (fotos.length > lugar.max) avisa(`${cam}:muitas`, cam, `${Nome}: a fila tem ${fotos.length}, mais do que as ${lugar.max} que cabem. Tire as que sobram.`);
+    // Array.from e não forEach: um objecto do painel pode ter uma lista com buracos.
+    Array.from(fotos, (x, i) => umaFoto(x, `${cam}.${i + 1}`, `${cam}.${i}`, umaFotografia(lugar, i + 1)));
   }
 }
 
@@ -900,6 +998,15 @@ function problemasDoSite(lido, lista) {
       textoDoSite(topo.frase, 'textos.topo.frase', E_TEXT, 'textos.topo.frase', 'Topo › frase', TAMANHOS.frase, { linha: false });
       textoDoSite(topo.frase_destaque, 'textos.topo.frase_destaque', E_TEXT, 'textos.topo.frase_destaque', 'Topo › frase em destaque', TAMANHOS.frase);
       listaDeTextos(topo.destaques, 'textos.topo.destaques', E_TEXT, 'textos.topo.destaques', 'Topo › destaques', TAMANHOS.destaque, { maxItens: 6 });
+    }
+    /* As linhas dos pneus «Novos» e «Seminovos» (a aparência C, dez 2026):
+       opcionais — vazias ou ausentes, a página mostra só o rótulo. */
+    if (!ausente(t.pneus) && !eObjecto(t.pneus)) {
+      avisa('textos.pneus', E_TEXT, 'textos.pneus', 'As linhas dos pneus (Novos e Seminovos) não estão bem gravadas: a página não as mostra. Escreva-as outra vez.');
+    } else if (eObjecto(t.pneus)) {
+      for (const [k, nome] of [['novos', 'Pneus › Novos'], ['seminovos', 'Pneus › Seminovos']]) {
+        textoDoSite(t.pneus[k], `textos.pneus.${k}`, E_TEXT, `textos.pneus.${k}`, nome, TAMANHOS.ponto, { obrigatorio: false });
+      }
     }
     for (const [k, nome] of [['servicos', 'Serviços › frase'], ['contactos', 'Contactos › frase'], ['rodape', 'Rodapé › frase']]) {
       const x = sec(k);

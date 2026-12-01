@@ -22,6 +22,9 @@
  *     exit 1, e sai de venda na cópia publicada sem mexer no ficheiro;
  *   · o estado da loja no site (30 nov 2026): «aberta» ou «brevemente»; em
  *     falta ou com outro valor pára, e «shop» é uma secção da Loja online;
+ *   · a aparência C (dez 2026): os lugares das fotografias (FOTOS_DO_SITE e
+ *     fotografiasDoConteudo: as filas e as soltas) e as linhas dos pneus, todos
+ *     opcionais menos o «sobre»;
  *   · 30 problemas → 9 anotações + «e mais 21», e os 30 no resumo;
  *   · o Worker dos pagamentos (worker/src/termos.js) aceita tudo o que estas
  *     regras aceitam nos campos que repete aos clientes — caso a caso e ao
@@ -47,6 +50,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync, execFileSync } from 'node:child_process';
 import vm from 'node:vm';
+import { isDeepStrictEqual } from 'node:util';
 import * as R from './regras.mjs';
 import * as G from './guardas.mjs';
 import * as T from '../worker/src/termos.js';
@@ -314,6 +318,7 @@ try {
   /* ================================================================== */
   secao('cada regra, com a classe certa');
   const prod = (i, mudar) => (d) => { mudar(d.products.products[i], d); };
+  const F = { image: '/assets/uploads/about.jpg' };   // uma fotografia que existe hoje
   const CASOS = [
     // [descrição, mudar(dados), classe, chave (texto ou RegExp), efeito?]
     ['produto sem referência', prod(JANTE, (p) => { delete p.sku; }), 'neutraliza', /^produto:#\d+:sku$/, 'retirar'],
@@ -383,6 +388,15 @@ try {
     ['fotografia do topo em falta', (d) => { delete d.content.hero.image; }, 'bloqueia', 'content:hero.image'],
     ['fotografia do Sobre apagada', (d) => { d.content.sobre.image = '/assets/uploads/nao-existe.jpg'; }, 'bloqueia', 'content:sobre.image'],
     ['fotografia do topo fora da pasta', (d) => { d.content.hero.image = '/index.html'; }, 'bloqueia', 'content:hero.image'],
+    /* Os lugares das fotografias da aparência C (dez 2026): filas e soltas, todos opcionais. */
+    ['capa com uma fotografia que não existe', (d) => { d.content.capa = { fotos: [F, F, { image: '/assets/uploads/fotos/nao-existe.jpg' }] }; }, 'bloqueia', 'content:capa.fotos.3.image'],
+    ['capa sem fotografias', (d) => { d.content.capa = { fotos: [] }; }, 'bloqueia', 'content:capa.fotos:vazia'],
+    ['capa com 2', (d) => { d.content.capa = { fotos: [F, F] }; }, 'avisa', 'content:capa.fotos:poucas'],
+    ['serviços com 13', (d) => { d.content.servicos = { fotos: Array(13).fill(F) }; }, 'avisa', 'content:servicos.fotos:muitas'],
+    ['loja: a lista não é lista', (d) => { d.content.loja = { fotos: 'x' }; }, 'bloqueia', 'content:loja.fotos'],
+    ['pneus novos fora da pasta', (d) => { d.content.pneus = { novos: { image: '/index.html' } }; }, 'bloqueia', 'content:pneus.novos.image'],
+    ['descrição com 161', (d) => { d.content.capa = { fotos: [F, F, { ...F, alt: 'x'.repeat(161) }] }; }, 'avisa', 'content:capa.fotos.3.alt'],
+    ['linha dos pneus com <b>', (d) => { d.site.textos.pneus = { novos: 'a <b>' }; }, 'bloqueia', 'site:textos.pneus.novos'],
   ];
   const SEM_PROBLEMA = [
     ['pneu novo à venda com a etiqueta completa', prod(MICHELIN, (p) => { Object.assign(p, { available: true, label_noise_class: 'B', eprel_id: '123456' }); })],
@@ -396,6 +410,9 @@ try {
     ['a loja aberta', (d) => { d.settings.shop = { mode: 'aberta' }; }],
     ['a loja em Brevemente', (d) => { d.settings.shop = { mode: 'brevemente' }; }],
     ['preço 76,90 (76.9*100 não é inteiro em vírgula flutuante)', prod(JANTE, (p) => { p.price_eur = 76.9; })],
+    ['sem filas nem pneus (os dados de antes)', (d) => { for (const k of ['capa', 'pneus', 'servicos', 'loja']) delete d.content[k]; delete d.site.textos.pneus; }],
+    ['capa com 3 e loja com 12 que existem', (d) => { d.content.capa = { fotos: [F, { ...F, alt: 'A fachada' }, F] }; d.content.loja = { fotos: Array.from({ length: 12 }, () => ({ ...F, alt: 'Pneus & «jantes» "novas"' })) }; }],
+    ['linhas dos pneus vazias ou ausentes', (d) => { d.site.textos.pneus = { novos: '  ', seminovos: null }; }],
   ];
   for (const [desc, mudar, classe, chave, efeito] of CASOS) {
     const d = dadosDeHoje(); mudar(d);
@@ -426,6 +443,48 @@ try {
     rmSync(dir, { recursive: true, force: true });
   }
   certo(cliFalhas.length === 0 && cliProdutos > 20 && cliBloqueia > 20, `a guarda verdadeira: ${cliProdutos} produtos partidos saem com 0, ${cliBloqueia} problemas de estrutura saem com 1`, cliFalhas.join(' | '));
+
+  /* ================================================================== */
+  /* A APARÊNCIA C (dez 2026): as filas de fotografias (capa, Serviços, Loja em
+     «Brevemente») e as soltas (os pneus novos e seminovos, «Visite-nos»). O
+     painel e a publicação lêem-nas daqui (FOTOS_DO_SITE, fotografiasDoConteudo). */
+  secao('os lugares das fotografias');
+  {
+    const L = R.FOTOS_DO_SITE;
+    certo(JSON.stringify(L.map((l) => [l.chave, l.caminho.join('.'), l.lista])) === JSON.stringify([['capa', 'capa.fotos', true], ['pneus-novos', 'pneus.novos', false], ['pneus-seminovos', 'pneus.seminovos', false],
+      ['sobre', 'sobre', false], ['servicos', 'servicos.fotos', true], ['loja', 'loja.fotos', true]]), 'FOTOS_DO_SITE: os seis lugares, de cima para baixo (capa, pneus novos, pneus seminovos, Visite-nos, Serviços, Loja)', JSON.stringify(L));
+    certo(Object.isFrozen(L) && L.every((l) => Object.isFrozen(l) && Object.isFrozen(l.caminho)), '   congelados (o painel não os muda sem querer)');
+    certo(L.filter((l) => l.lista).every((l) => l.min === 3 && l.max === 12) && L.filter((l) => l.obrigatoria).map((l) => l.chave).join() === 'sobre' && L.every((l) => /^as? fotografias? /.test(l.nome)),
+      '   as filas de 3 a 12; só o «sobre» é obrigatório; cada um com o nome que o dono lê');
+    certo(R.TAMANHOS.altFoto === 160, 'TAMANHOS.altFoto: 160 caracteres');
+    const ex = { loja: { fotos: [{ image: 'b.jpg' }] }, capa: { fotos: [{ image: '/a.jpg', alt: 'A' }] }, sobre: { image: '/c.jpg' } };
+    const esperado = [{ chave: 'capa', indice: 0, imagem: '/a.jpg', alt: 'A' }, { chave: 'sobre', indice: null, imagem: '/c.jpg', alt: '' }, { chave: 'loja', indice: 0, imagem: 'b.jpg', alt: '' }];
+    certo(isDeepStrictEqual(R.fotografiasDoConteudo(ex), esperado), 'fotografiasDoConteudo(): pela ordem dos lugares (e não das chaves), com o índice na fila e a descrição vazia quando não há', JSON.stringify(R.fotografiasDoConteudo(ex)));
+    certo(isDeepStrictEqual(R.fotografiasDoConteudo(JSON.stringify(ex)), esperado), '   também a partir do texto do ficheiro');
+    certo(R.fotografiasDoConteudo('não é json').length === 0 && R.fotografiasDoConteudo({ capa: { fotos: 'x' } }).length === 0 && R.fotografiasDoConteudo(null).length === 0 && R.fotografiasDoConteudo([]).length === 0,
+      '   um texto que não é JSON, uma fila que não é lista, nada: []');
+    const buracos = R.fotografiasDoConteudo({ capa: { fotos: [{ image: '/a.jpg' }, 'x', { image: '  ' }, null, { image: '/d.jpg', alt: 5 }] }, hero: { image: '/h.jpg' }, pneus: 'x' });
+    certo(isDeepStrictEqual(buracos, [{ chave: 'capa', indice: 0, imagem: '/a.jpg', alt: '' }, { chave: 'capa', indice: 4, imagem: '/d.jpg', alt: '' }]),
+      '   o que não tem fotografia fica de fora, o índice é o da fila, e o «hero» de antes não conta', JSON.stringify(buracos));
+    // Cada problema de um lugar: no ecrã «Fotografias do site», com o caminho no campo e sem caminhos de JSON na mensagem.
+    const d = dadosDeHoje();
+    d.content.capa = { fotos: [F, F, { image: '/assets/uploads/fotos/nao-existe.jpg', alt: 'x'.repeat(161) }] };
+    d.content.pneus = { novos: { image: '/assets/uploads/nao-existe.jpg' }, seminovos: { image: 'assets/uploads/a b.jpg', alt: 7 } };
+    d.content.servicos = { fotos: [] }; d.content.loja = { fotos: 'x' };
+    const ps = R.problemas(d, { imagemExiste: existeHoje }).filter((p) => p.ficheiro === 'data/content.json');
+    const porChave = Object.fromEntries(ps.map((p) => [p.chave, p]));
+    const ESPERADOS = [['content:capa.fotos.3.image', 'bloqueia', 'capa.fotos.2.image', /^A fotografia n\.º 3 da capa foi apagada/], ['content:capa.fotos.3.alt', 'avisa', 'capa.fotos.2.alt', /^A descrição da fotografia n\.º 3 da capa tem mais de 160/],
+      ['content:pneus.novos.image', 'bloqueia', 'pneus.novos.image', /^A fotografia dos pneus novos foi apagada/], ['content:pneus.seminovos.image', 'bloqueia', 'pneus.seminovos.image', /^A fotografia dos pneus seminovos não é um ficheiro/],
+      ['content:pneus.seminovos.alt', 'avisa', 'pneus.seminovos.alt', /^A descrição da fotografia dos pneus seminovos tem de ser texto/], ['content:servicos.fotos:vazia', 'bloqueia', 'servicos.fotos', /^As fotografias da página Serviços: a fila está vazia/],
+      ['content:loja.fotos', 'bloqueia', 'loja.fotos', /^As fotografias da Loja em «Brevemente» não têm a forma certa/]];
+    const mal = ESPERADOS.filter(([k, classe, campo, re]) => !(porChave[k] && porChave[k].classe === classe && porChave[k].campo === campo && re.test(porChave[k].mensagem) && porChave[k].ecra === 'Fotografias do site'));
+    certo(mal.length === 0 && ps.length === ESPERADOS.length, `os ${ESPERADOS.length} problemas de um content.json estragado: a classe, o campo, a mensagem e o ecrã certos (e mais nenhum)`, mal.map(([k]) => `${k}: ${JSON.stringify(porChave[k] || null)}`).join(' | ') || ps.map((p) => p.chave).join(', '));
+    certo(ps.every((p) => !/\b[a-z]+\.[a-z]+\.[a-z]+\b|\bfotos\b/.test(p.mensagem)), '   nenhuma mensagem fala em caminhos de JSON', ps.map((p) => p.mensagem).join(' | '));
+    // O sobre continua obrigatório, com as mensagens de antes.
+    const semSobre = dadosDeHoje(); delete semSobre.content.sobre;
+    const pSobre = R.problemas(semSobre, { imagemExiste: existeHoje }).find((p) => p.chave === 'content:sobre.image');
+    certo(pSobre && pSobre.classe === 'bloqueia' && pSobre.mensagem === 'Falta a fotografia da secção Sobre.' && pSobre.campo === 'sobre.image', 'sem o «sobre»: pára, como antes («Falta a fotografia da secção Sobre.»)', JSON.stringify(pSobre));
+  }
 
   /* ================================================================== */
   /* O INTERRUPTOR DA LOJA NO SITE (30 nov 2026): «Aberta» ou «Brevemente».
