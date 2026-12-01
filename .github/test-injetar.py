@@ -181,14 +181,19 @@ marcas = injetar('  <!--ap:marcas-->x<!--/ap:marcas-->', d)
 certo(marcas.count('<span>Lassa</span><i>•</i>') == 2 and '\n  <span>Michelin</span>' in marcas, 'as marcas: duas voltas (a faixa corre sem emenda), uma por linha')
 serv = injetar('<!--ap:servicos-->x<!--/ap:servicos-->', d)
 certo(serv.count('<article class="svc" data-reveal>') == 9 and I.ICONES['montagem'] in serv and '<h3>Montagem &amp; Equilibragem</h3>' in serv, 'os 9 serviços, com o desenho e o título escapado')
-sobre = injetar('<!--ap:sobre-texto-->x<!--/ap:sobre-texto-->', d)
+# Os textos de antes (o negrito do Sobre, o itálico do rodapé), escritos aqui: os do repositório passaram a ser os da C.
+s_antigo = copy.deepcopy(SITE)
+s_antigo['textos']['sobre']['paragrafos'] = ['No **Armazém dos Pneus** encontra pneus novos e seminovos.', 'Somos também uma oficina — porque *os nossos clientes são a nossa prioridade!*']
+s_antigo['textos']['rodape']['frase'] = 'Venda e montagem de pneus. *Os nossos clientes são a nossa prioridade!*'
+d_antigo = dados(site=s_antigo)
+sobre = injetar('<!--ap:sobre-texto-->x<!--/ap:sobre-texto-->', d_antigo)
 certo(sobre.startswith('<!--ap:sobre-texto--><p>No <strong>Armazém dos Pneus</strong> encontra') and '<em>os nossos clientes são a nossa prioridade!</em></p>' in sobre, 'Sobre: **negrito** e *itálico* viram <strong> e <em>')
 certo(injetar('<!--ap:topo-frase-->x<!--/ap:topo-frase-->', d).endswith(' <strong>Os nossos clientes são a nossa prioridade!</strong><!--/ap:topo-frase-->'), 'topo: a frase e a frase em destaque, em negrito')
 certo('<li><span aria-hidden="true">✓</span> Orçamentos sem compromisso</li>' in injetar('<!--ap:sobre-pontos-->x<!--/ap:sobre-pontos-->', d), 'Sobre: os pontos com o visto')
 for nome, chave in [('servicos-frase', 'servicos'), ('contactos-frase', 'contactos'), ('sobre-titulo', 'sobre')]:
     val = SITE['textos'][chave]['frase' if chave != 'sobre' else 'titulo']
     certo(injetar(f'<!--ap:{nome}-->x<!--/ap:{nome}-->', d) == f'<!--ap:{nome}-->{val}<!--/ap:{nome}-->', f'{nome}: o texto do painel')
-certo('<em>Os nossos clientes são a nossa prioridade!</em>' in injetar('<!--ap:rodape-frase-->x<!--/ap:rodape-frase-->', d), 'rodapé: o slogan em itálico')
+certo('<em>Os nossos clientes são a nossa prioridade!</em>' in injetar('<!--ap:rodape-frase-->x<!--/ap:rodape-frase-->', d_antigo), 'rodapé: o slogan em itálico')
 
 # =============================================================================
 secao('os marcadores da C, numa página pequena')
@@ -230,8 +235,11 @@ for t1, t3, esperado in (('Pneus, jantes', 'em Ovar', 'capa__caixa capa__caixa--
 saida = C('capa-titulo', com_site(lambda s: s['textos']['topo'].update(titulo1='Pneus & **Jantes** "já"', titulo2='Ç <b>', titulo3='*Ovar*')))
 certo(saida == '<span class="capa__linha">Pneus &amp; <strong>Jantes</strong> &quot;já&quot;</span> <span class="capa__caixa">Ç &lt;b&gt;</span> <span class="capa__linha"><em>Ovar</em></span>',
       '   o & e as aspas escapados, uma etiqueta não chega a sê-lo, e o **negrito**/*itálico* do painel', saida)
-certo(C('capa-frase') == SITE['textos']['topo']['frase'] and 'prioridade' not in C('capa-frase'), 'capa-frase: a frase do topo, sem a frase em destaque')
-certo(C('pneus-novos') == '' and C('pneus-seminovos') == '', 'pneus-novos e pneus-seminovos: vazios sem textos.pneus (os dados de antes)')
+certo(C('capa-frase') == I.com_marcas(SITE['textos']['topo']['frase'], aspas=True)
+      and C('capa-frase', com_site(lambda s: s['textos']['topo'].update(frase='A frase da capa.', frase_destaque='O destaque!'))) == 'A frase da capa.',
+      'capa-frase: a frase do topo, sem a frase em destaque')
+sem_pneus = com_site(lambda s: s['textos'].pop('pneus', None))
+certo(C('pneus-novos', sem_pneus) == '' and C('pneus-seminovos', sem_pneus) == '', 'pneus-novos e pneus-seminovos: vazios sem textos.pneus (os dados de antes)')
 d_pneus = com_site(lambda s: s['textos'].update(pneus={'novos': 'Das **marcas** que conhece.', 'seminovos': '  '}))
 certo(C('pneus-novos', d_pneus) == 'Das <strong>marcas</strong> que conhece.' and C('pneus-seminovos', d_pneus) == '', '   com o texto do painel (e o negrito); uma linha vazia fica vazia', C('pneus-novos', d_pneus))
 certo(C('pneus-novos', com_site(lambda s: s['textos'].update(pneus='x'))) == '', '   textos.pneus que não é um objecto (as regras avisam): vazios, e a publicação segue')
@@ -249,10 +257,12 @@ primeiro = sl.split('\n')[0]
 certo(sl.count('<li id="servico-') == 9 and primeiro.startswith('<li id="servico-montagem"><a class="servico" href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Gostaria%20de%20um%20or%C3%A7amento%20para%3A%20Montagem%20%26%20Equilibragem" target="_blank" rel="noopener">' + ICONE_MONTAGEM)
       and '<h2 class="servico__nome">Montagem &amp; Equilibragem</h2><p class="servico__frase">' in primeiro and primeiro.endswith('<span class="servico__wa">' + I.SVG_WHATSAPP + '<span class="so-leitor">Pedir orçamento pelo WhatsApp</span></span></a></li>'),
       'servicos-lista: os 9 serviços, cada um com a âncora, o WhatsApp com o serviço na mensagem (separador novo), o desenho, o nome e o texto', primeiro[:400])
-p0, p1 = SITE['textos']['sobre']['paragrafos'][:2]
-certo(C('visita-frase', antes='  ') == f'<p class="visita__frase">{I.com_marcas(p0, aspas=True)}</p>\n  <p class="visita__frase">{I.com_marcas(p1, aspas=True)}</p>'
-      and '<p class="visita__frase">No <strong>Armazém dos Pneus</strong> encontra' in C('visita-frase') and '<em>os nossos clientes são a nossa prioridade!</em></p>' in C('visita-frase'),
-      'visita-frase: um <p class="visita__frase"> por parágrafo, com o negrito e o itálico', C('visita-frase')[:200])
+p0, p1 = s_antigo['textos']['sobre']['paragrafos'][:2]
+certo(C('visita-frase', dados(site=s_antigo), antes='  ') == f'<p class="visita__frase">{I.com_marcas(p0, aspas=True)}</p>\n  <p class="visita__frase">{I.com_marcas(p1, aspas=True)}</p>'
+      and '<p class="visita__frase">No <strong>Armazém dos Pneus</strong> encontra' in C('visita-frase', dados(site=s_antigo)) and '<em>os nossos clientes são a nossa prioridade!</em></p>' in C('visita-frase', dados(site=s_antigo)),
+      'visita-frase: um <p class="visita__frase"> por parágrafo, com o negrito e o itálico', C('visita-frase', dados(site=s_antigo))[:200])
+certo(C('visita-frase') == '\n'.join(f'<p class="visita__frase">{I.com_marcas(p, aspas=True)}</p>' for p in SITE['textos']['sobre']['paragrafos']),
+      '   com os dados do repositório (a frase da C)', C('visita-frase'))
 vf = C('visita-factos')
 certo(vf.count('<li>' + I.SVG_CERTO + '<span>') == len(SITE['textos']['sobre']['pontos']) and '<span>Orçamentos sem compromisso</span></li>' in vf, 'visita-factos: um facto por ponto, com o visto', vf[:200])
 HL = '<dl class="horario__linhas"><div><dt>Segunda a sexta</dt><dd>9:00–19:00</dd></div><div><dt>Sábado</dt><dd>9:00–13:00</dd></div><div><dt>Domingo</dt><dd>Fechado</dd></div></dl>'
@@ -788,8 +798,8 @@ for desc, caminho in [('topo › sobretítulo', ('topo', 'sobretitulo')), ('topo
     antigo = f'<strong>{antigo}</strong>' if caminho[1] == 'frase_destaque' else antigo
     muda(desc, f'Texto novo de ensaio ({desc})', antigo, site=c(lambda s: s['textos'][caminho[0]].update({caminho[1]: f'Texto novo de ensaio ({desc})'})))
 muda('topo › destaques', '<li>Ensaio de destaque</li>', '<li>Todas as marcas</li>', site=c(lambda s: s['textos']['topo'].update(destaques=['Ensaio de destaque'])))
-muda('Sobre › parágrafos', '<p>Um parágrafo só.</p>', 'enorme variedade', site=c(lambda s: s['textos']['sobre'].update(paragrafos=['Um parágrafo só.'])))
-muda('Sobre › pontos', 'Ponto de ensaio', 'Oficina multimarca com serviço rápido', site=c(lambda s: s['textos']['sobre'].update(pontos=['Ponto de ensaio'])))
+muda('Sobre › parágrafos', '<p>Um parágrafo só.</p>', I.com_marcas(SITE['textos']['sobre']['paragrafos'][0], aspas=True), site=c(lambda s: s['textos']['sobre'].update(paragrafos=['Um parágrafo só.'])))
+muda('Sobre › pontos', 'Ponto de ensaio', I.com_marcas(SITE['textos']['sobre']['pontos'][0], aspas=True), site=c(lambda s: s['textos']['sobre'].update(pontos=['Ponto de ensaio'])))
 st = lambda f: (lambda s: (f(s), s)[1])(copy.deepcopy(SETTINGS))
 # O checkout.html fica de fora: lá, estes três textos são escritos pelo
 # checkout.js a partir do mesmo settings.json, ao abrir (o formulário está
@@ -1100,7 +1110,8 @@ if Image is not None:
         a_h, a_s = I.atributos_da_tag(hero), I.atributos_da_tag(sob)
         certo(r.returncode == 0 and re.fullmatch(r'assets/uploads/opt/hero-[0-9a-f]{10}\.jpg', a_h['src']) and re.fullmatch(r'assets/uploads/opt/sobre-[0-9a-f]{10}\.jpg', a_s['src'])
               and (int(a_h['width']), int(a_h['height'])) == tamanho(t, a_h['src']) and (int(a_s['width']), int(a_s['height'])) == tamanho(t, a_s['src'])
-              and a_h['fetchpriority'] == 'high' and a_h['alt'] == 'Loja Armazém dos Pneus em Arada, Ovar' and a_s['alt'] == 'O Armazém dos Pneus, em Arada',
+              and a_h['fetchpriority'] == 'high' and a_h['alt'] == 'Loja Armazém dos Pneus em Arada, Ovar'
+              and I.html.unescape(a_s['alt']) == (CONTEUDO_HOJE['sobre'].get('alt') or 'O Armazém dos Pneus, em Arada'),
               'o início de hoje, com o content.json do repositório: o hero e o sobre reduzidos, com o tamanho verdadeiro (o fetchpriority fica)', (r.stdout + r.stderr)[-400:])
         n_h = negocio(pub)
         certo(n_h['image'] == [f'https://armazemdospneus.pt/{a_h["src"]}', f'https://armazemdospneus.pt/{a_s["src"]}'] and 'assets/uploads/hero.jpg' not in pub and 'assets/uploads/about.jpg' not in pub,

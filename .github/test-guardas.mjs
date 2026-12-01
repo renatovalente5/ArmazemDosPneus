@@ -808,8 +808,8 @@ try {
     if (/^shipping\.tiers/.test(c)) return 'avisa';        // hoje os portes são combinados: a tabela só avisa
     return 'bloqueia';
   });
-  // O segundo telefone, o Facebook e a nota do horário são opcionais; o resto pára.
-  const esperaSite = (c) => (/^(contactos\.(telefone2|facebook)|horario\.nota)$/.test(c) ? null : 'bloqueia');
+  // O segundo telefone, o Facebook, a nota do horário e as linhas dos pneus (a aparência C) são opcionais; o resto pára.
+  const esperaSite = (c) => (/^(contactos\.(telefone2|facebook)|horario\.nota|textos\.pneus(\.(novos|seminovos))?)$/.test(c) ? null : 'bloqueia');
   const esperaEmpresa = (c) => {
     if (/^(capital_social|conservatoria|geo|mapa)$/.test(c)) return null;
     if (/^(morada\.(concelho|distrito)|geo\.(lat|lng))$/.test(c)) return 'avisa';
