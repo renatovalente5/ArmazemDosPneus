@@ -422,7 +422,7 @@ for rel in ('loja.html', 'checkout.html'):
 # As páginas da C (dez 2026): «Loja» com a etiqueta no cabeçalho, no menu do telemóvel e no rodapé; com a loja aberta,
 # o carrinho no cabeçalho, a gaveta e o cart.js (só nas páginas da raiz, onde o cart.js carrega).
 ETIQUETA_C = re.escape('<span class="etiqueta">Brevemente</span>')
-for rel, catalogo in (('index.html', True), ('servicos.html', False), ('contactos.html', False), ('loja.html', True)):
+for rel, catalogo in (('index.html', False), ('servicos.html', False), ('contactos.html', False), ('loja.html', True)):
     for onde, re_nav in (('cabeçalho', r'<nav class="topo__nav".*?</nav>'), ('menu do telemóvel', r'<div class="menu" id="menu".*?</nav>'), ('rodapé', r'<nav class="rodape__nav".*?</nav>')):
         nav_b = (re.search(re_nav, pub_breve.get(rel, ''), re.S) or re.search(r'$', '')).group(0)
         nav_a = (re.search(re_nav, pub_aberta.get(rel, ''), re.S) or re.search(r'$', '')).group(0)
@@ -432,7 +432,13 @@ for rel, catalogo in (('index.html', True), ('servicos.html', False), ('contacto
     a = pub_aberta.get(rel, '')
     certo(all(x in a for x in ('data-cart-open', 'data-cart-count', 'id="cart"', 'assets/js/cart.js')) and ('assets/js/catalog.js' in a) == catalogo
           and (('id="catalog-grid"' in a and 'id="loja"' in a) == catalogo),
-          f'{rel} com a loja aberta: o carrinho no cabeçalho, a gaveta e o cart.js' + (' (e a fila de produtos, com o catálogo)' if catalogo else ' (sem o catálogo)'))
+          f'{rel} com a loja aberta: o carrinho no cabeçalho, a gaveta e o cart.js' + (' (e os produtos, com o catálogo)' if catalogo else ' (sem o catálogo)'))
+# O início não tem fila de produtos (o Renato, 1 dez: com ela, a página passava dos 3 500 px): com a loja aberta, «Ver a
+# loja» na secção Pneus; em «Brevemente», nada.
+pneus_de = lambda t: (re.search(r'<section class="seccao pneus".*?</section>', t, re.S) or re.search(r'$', '')).group(0)
+certo(re.search(r'<h2 class="seccao__titulo" id="pneus-titulo">Pneus</h2>\s*<a class="ligacao pneus__loja" href="loja\.html">Ver a loja<svg', pneus_de(pub_aberta['index.html'])) is not None
+      and 'loja.html' not in pneus_de(pub_breve['index.html']) and not any(x in pub_aberta['index.html'] for x in ('id="catalog-grid"', 'assets/js/catalog.js', 'data-limit')),
+      'index.html: sem fila de produtos nem o catálogo; com a loja aberta, «Ver a loja» ao lado do título dos Pneus (em Brevemente, não)', pneus_de(pub_aberta['index.html'])[:400])
 certo(main_de(pub_breve['obrigado.html']) == main_de(pub_aberta['obrigado.html']), 'obrigado.html: o conteúdo é o mesmo nos dois estados (serve as encomendas já feitas)')
 # O checkout, o obrigado e a 404 não carregam o cart.js: nos dois estados, o cabeçalho da C sem carrinho (e a
 # «Loja» no cabeçalho, com a etiqueta em «Brevemente», no lugar do «← Continuar a comprar» de antes).

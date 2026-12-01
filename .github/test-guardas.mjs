@@ -1598,7 +1598,7 @@ try {
     const vestidas = ['sobre__grupo', 'capa__linha', 'capa__caixa', 'capa__caixa--desce', 'capa__caixa--acento', 'marcas__lista', 'servico', 'servico__nome',
       'servico__frase', 'servico__wa', 'visita__frase', 'factos', 'horario__linhas', 'horario__nota', 'horario__estado', 'contacto__valor', 'nota-chamada',
       'etiqueta', 'fila__lista', 'grelha-servicos', 'mapa-c', 'mapa-c__credito', 'mapa-c__ligacao', 'lr-discreto', 'container', 'btn--ghost', 'field',
-      'co__card', 'co__done', 'co-item', 'legal', 'legal-box', 'destinatarios', 'pcard--more', 'pcard__eprel', 'produtos--fila'];
+      'co__card', 'co__done', 'co-item', 'legal', 'legal-box', 'destinatarios', 'pcard__eprel', 'loja-breve', 'pneus__loja'];
     const semRegra = vestidas.filter((c) => !new RegExp(`\\.${c.replace(/-/g, '\\-')}(?![\\w-])[^{}]*\\{`).test(css.replace(/\/\*[\s\S]*?\*\//g, '')));
     certo(temCss && semRegra.length === 0, 'a folha veste o que o injector escreve e as peças das páginas (o checkout, o obrigado, as legais, a loja)', semRegra.join(', '));
     certo(/\.marcas:not\(:has\(li\)\)\s*\{[^}]*display:\s*none/.test(css) && /\.pneu__linha:empty\s*\{[^}]*display:\s*none/.test(css),

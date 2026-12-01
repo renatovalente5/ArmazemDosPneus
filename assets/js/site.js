@@ -17,8 +17,8 @@
    2. O menu do telemóvel (ecrã inteiro, por baixo do cabeçalho): abre e fecha
       no botão, fecha com o Esc, numa ligação ou ao passar para o computador; o
       resto da página fica inerte enquanto está aberto.
-   3. As filas que deslizam ([data-fila]: as fotografias e a fila de produtos
-      do início): as setas (só com rato), apagadas nas pontas.
+   3. As filas de fotografias que deslizam ([data-fila]): as setas (só com
+      rato), apagadas nas pontas.
    4. O cabeçalho ganha a classe topo--rolado quando a página desce.
    5. «Aberto agora»: em cada .horario[data-horario], o [data-aberto] de dentro
       diz o estado, e data-aberto="sim|nao" (para o CSS); a cada minuto.
@@ -130,17 +130,16 @@
   }
 
   /* ---------- 3. As filas que deslizam ----------
-     Marcação: <div data-fila> com a lista que rola (.fila__lista, ou a
-     .produtos--fila do início) e, logo a seguir à fila ou ao pai dela, o
-     <div data-fila-setas hidden> com [data-fila-ant] e [data-fila-seg] (ou um
-     bloco que o tenha dentro: o «Ver a loja» e as setas da fila de produtos). */
+     Marcação: <div data-fila> com a lista que rola (.fila__lista) e, logo a
+     seguir ao pai da fila (ou à própria fila), <div data-fila-setas hidden>
+     com [data-fila-ant] e [data-fila-seg]. */
   var comRato = window.matchMedia('(hover: hover) and (pointer: fine)');
   var filas = doc.querySelectorAll('[data-fila]');
   for (var f = 0; f < filas.length; f++) (function (fila) {
-    var lista = fila.querySelector('.fila__lista, .produtos--fila');
-    var setas = [fila.nextElementSibling, fila.parentElement && fila.parentElement.nextElementSibling].map(function (s) {
-      return !s ? null : s.hasAttribute('data-fila-setas') ? s : s.querySelector('[data-fila-setas]');
-    }).filter(Boolean)[0];
+    var lista = fila.querySelector('.fila__lista');
+    var setas = [fila.nextElementSibling, fila.parentElement && fila.parentElement.nextElementSibling].filter(function (s) {
+      return s && s.hasAttribute('data-fila-setas');
+    })[0];
     if (!lista || !setas) return;
     var ant = setas.querySelector('[data-fila-ant]');
     var seg = setas.querySelector('[data-fila-seg]');
@@ -163,8 +162,6 @@
     }, { passive: true });
     window.addEventListener('resize', atualizar);
     if ('ResizeObserver' in window) new ResizeObserver(atualizar).observe(lista);
-    // A fila de produtos enche-se depois (o catalog.js): as setas acordam quando chegam os cartões.
-    if ('MutationObserver' in window) new MutationObserver(atualizar).observe(lista, { childList: true });
     window.addEventListener('load', atualizar);
     mudar(comRato, atualizar);
     atualizar();

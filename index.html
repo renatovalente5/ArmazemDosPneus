@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- As moradas antigas (a página comprida de antes): /#servicos, /#contactos e /#loja passam às páginas novas. Sem
-       JavaScript ficam no início, nas secções com esses ids (A oficina, a morada de «Visite-nos», a fila da loja). -->
+       JavaScript ficam no início (A oficina e a morada de «Visite-nos» têm esses ids). -->
   <script>(function(){var d={'#servicos':'servicos.html','#contactos':'contactos.html','#loja':'loja.html'}[location.hash];if(d)location.replace(d);})();</script>
   <meta name="ap:whatsapp" content="351935218857" data-ap-meta />
   <meta name="ap:telefone" content="935 218 857" data-ap-meta />
@@ -227,8 +227,11 @@
 
     <section class="seccao pneus" aria-labelledby="pneus-titulo">
       <div class="contentor">
+        <!-- Com a loja aberta, «Ver a loja» à direita do título (no início não há fila de produtos: com ela, a página
+             passava dos 3 500 px). -->
         <div class="seccao__cabeca">
           <h2 class="seccao__titulo" id="pneus-titulo">Pneus</h2>
+          <!--ap:loja se=aberta--><a class="ligacao pneus__loja" href="loja.html">Ver a loja<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a><!--ap:loja senao--><!--/ap:loja-->
         </div>
         <div class="pneus__par">
           <a class="pneu" href="https://wa.me/351935218857?text=Ol%C3%A1%21%20Gostaria%20de%20um%20or%C3%A7amento%20para%3A%20Pneus%20novos" data-ap-href="whatsapp-orcamento" target="_blank" rel="noopener">
@@ -248,25 +251,6 @@
         </div>
       </div>
     </section>
-
-    <!--ap:loja se=aberta--><!-- Com a loja aberta: uma fila de produtos (o catalog.js põe lá até 8, os destaques primeiro). -->
-    <section class="seccao loja-inicio" id="loja" aria-labelledby="loja-titulo">
-      <div class="contentor">
-        <div class="seccao__cabeca">
-          <h2 class="seccao__titulo" id="loja-titulo">Loja</h2>
-        </div>
-        <div class="loja-inicio__fila" data-fila>
-          <div id="catalog-grid" class="produtos produtos--fila" data-limit="8"><p class="catalog__loading">A carregar produtos…</p></div>
-        </div>
-        <div class="loja-inicio__pe">
-          <a class="botao botao--linha" href="loja.html"><span>Ver a loja</span></a>
-          <div class="fila__setas" data-fila-setas hidden>
-      <button class="fila__seta" type="button" data-fila-ant aria-label="Produtos anteriores"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button class="fila__seta" type="button" data-fila-seg aria-label="Produtos seguintes"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    </div>
-        </div>
-      </div>
-    </section><!--ap:loja senao--><!--/ap:loja-->
 
     <!-- A oficina, preta: a frase (Textos do site › A oficina) e os serviços (o painel: Serviços), cada um à sua
          descrição na página Serviços. -->
@@ -358,7 +342,6 @@
       <footer class="cart__foot" id="cart-foot" hidden></footer>
     </aside>
   </div>
-  <script src="assets/js/catalog.js" defer></script>
   <script src="assets/js/cart.js" defer></script><!--ap:loja senao--><!--/ap:loja-->
   <script src="assets/js/site.js" defer></script>
 </body>

@@ -3,9 +3,9 @@
    É a folha da proposta C aprovada (o retrato congelado: armazem-dos-pneus-propostas/_c-aprovada/assets/c/estilo.css),
    com as letras alojadas aqui, as classes que o injector escreve (.github/injetar-conteudo.py: a caixa do título
    leva --desce/--acento, a faixa das marcas e as linhas dos pneus podem vir vazias) e, no fim, vestidas com as
-   mesmas cores e medidas, as peças que o laboratório não tinha: o checkout, o obrigado, as páginas legais, a fila de
-   produtos do início e o Livro de Reclamações da biblioteca legal-comum. Ao lado da de antes (styles.css), que sai
-   quando todas as páginas tiverem passado.
+   mesmas cores e medidas, as peças que o laboratório não tinha: o checkout, o obrigado, as páginas legais e o Livro
+   de Reclamações da biblioteca legal-comum. Ao lado da de antes (styles.css), que sai quando todas as páginas tiverem
+   passado.
 
    A marca em amarelo e preto, com a força da faixa «PREÇOS DE REVENDA» do logótipo. No início, a capa é preta
    (o Renato, 1 dez: «esta parte é que é em preto»), com o título da casa como no site de hoje: Oswald em
@@ -499,6 +499,12 @@ svg { flex: none; }
   .pneu__linha { font-size: 17px; }
   .pneu__wa svg { width: 24px; height: 24px; }
 }
+/* Com a loja aberta, «Ver a loja ›» à direita do título (no início não há fila de produtos: com ela, a página passava
+   dos 3 500 px). A ligação tem 44 px de alto para o dedo, sem fazer a linha do título crescer (as margens negativas) */
+.pneus .seccao__cabeca { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 16px; }
+.pneus__loja { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; padding-block: 10px; margin-block: -10px; white-space: nowrap; }
+.pneus__loja svg { width: 18px; height: 18px; }
+@media (min-width: 1024px) { .pneus__loja { font-size: 18px; } .pneus__loja svg { width: 20px; height: 20px; } }
 
 /* A oficina: no mesmo fundo preto, uma grelha compacta separada por fios finos (o desenho e o nome); ao passar, o amarelo */
 .grelha-servicos { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -1022,41 +1028,6 @@ a.contacto__valor:hover { text-decoration: underline; text-decoration-thickness:
 .pcard__label .pcard__eprel { background: transparent; box-shadow: inset 0 0 0 1px var(--linha); color: var(--cinza); }
 .pcard__eprel a { text-decoration: underline; text-underline-offset: 2px; }
 .pcard__ficha .pcard__aviso { color: var(--tinta); }
-/* «Ver mais na loja», o último cartão da fila do início quando há mais produtos do que os que cabem nela */
-.pcard--more {
-  align-items: center; justify-content: center; gap: 12px; min-height: 220px; padding: 24px 16px;
-  border-radius: 14px; background: #f4f4f4; color: var(--preto); text-align: center; text-decoration: none;
-}
-.pcard--more__icon {
-  display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%;
-  background: var(--amarelo); color: var(--preto); transition: transform .15s ease;
-}
-.pcard--more__icon svg { width: 26px; height: 26px; }
-.pcard--more:hover .pcard--more__icon { transform: translateX(4px); }
-.pcard--more__label { font-size: 17px; font-weight: 760; line-height: 1.2; }
-.pcard--more:hover .pcard--more__label { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
-.pcard--more__hint { font-size: 14px; color: var(--cinza); }
-
-/* A fila de produtos do início, com a loja aberta (o catalog.js põe lá até 8 cartões, os destaques primeiro): numa
-   linha que desliza, como as fotografias — no telemóvel até à beira do ecrã, a ver-se a ponta do seguinte; no
-   computador quatro de cada vez, com as setas */
-.produtos--fila {
-  position: relative; display: flex; gap: 12px;
-  margin-inline: calc(-1 * var(--margem)); padding: 0 var(--margem) 4px;
-  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity; scroll-padding-inline: var(--margem); scrollbar-width: none;
-}
-.produtos--fila::-webkit-scrollbar { display: none; }
-.produtos--fila > * { flex: none; width: min(44vw, 240px); scroll-snap-align: start; }
-.produtos--fila > .catalog__loading { width: 100%; }
-@media (min-width: 1024px) {
-  .produtos--fila { gap: 24px; margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; }
-  .produtos--fila > * { width: calc((100% - 3 * 24px) / 4); }
-}
-/* Por baixo da fila: «Ver a loja» à esquerda e, no computador, as setas à direita */
-.loja-inicio__pe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; }
-.loja-inicio__pe .fila__setas { padding-top: 0; }
-@media (max-width: 599px) { .loja-inicio__pe .botao { flex: 1 1 100%; } }
 
 /* ─────────────── Telemóvel: campos a 16 px (o iPhone não aproxima a página) ─────────────── */
 

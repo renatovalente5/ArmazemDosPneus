@@ -449,7 +449,7 @@ try {
   }
 
   /* ============================================================ 6b′ */
-  secao('o início da C: as moradas antigas (FR3), o «Aberto agora» e, com a loja aberta, a fila de produtos (FR2)');
+  secao('o início da C: as moradas antigas (FR3), o «Aberto agora» e, com a loja aberta, «Ver a loja» (FR2)');
   {
     const w = novoWorker(BASE);
     const { ctx, page, fora, erros } = await novaPagina(BASE, w);
@@ -463,13 +463,16 @@ try {
     const sobre = await page.evaluate(() => { const s = document.getElementById('sobre'); const r = s ? s.getBoundingClientRect() : null; return { onde: location.pathname + location.hash, cimo: r ? Math.round(r.top) : null, alto: innerHeight }; });
     certo(sobre.onde === '/#sobre' && sobre.cimo !== null && sobre.cimo >= 0 && sobre.cimo < sobre.alto, '/#sobre fica no início, com «Visite-nos» à vista', sobre);
     await page.goto(`${BASE}/`);
-    await page.waitForFunction(() => document.querySelector('#catalog-grid .pcard'), null, { timeout: 5000 }).catch(() => {});
-    const fila = await page.evaluate(() => ({
-      cartoes: document.querySelectorAll('#catalog-grid .pcard').length, carrinho: document.querySelectorAll('header.topo [data-cart-open]').length,
-      seccao: !!document.querySelector('section#loja #catalog-grid.produtos--fila'), ver: document.querySelector('section#loja a[href="loja.html"]')?.textContent.trim() ?? null,
-    }));
-    certo(fila.cartoes >= 1 && fila.cartoes <= 8 && fila.carrinho === 1 && fila.seccao && fila.ver === 'Ver a loja',
-      'com a loja aberta, o início tem a fila de produtos (até 8 cartões), «Ver a loja» e o carrinho no cabeçalho', fila);
+    await page.waitForTimeout(300);
+    const inicio = await page.evaluate(() => {
+      const ver = document.querySelector('section.pneus .seccao__cabeca a[href="loja.html"]'); const r = ver ? ver.getBoundingClientRect() : null;
+      return {
+        produtos: document.querySelectorAll('#catalog-grid, .pcard, [data-add]').length, carrinho: document.querySelectorAll('header.topo [data-cart-open]').length,
+        ver: ver ? [ver.textContent.trim(), r.width > 0 && r.height >= 44] : null,
+      };
+    });
+    certo(inicio.produtos === 0 && inicio.carrinho === 1 && JSON.stringify(inicio.ver) === '["Ver a loja",true]',
+      'com a loja aberta, o início não tem produtos (sem fila): «Ver a loja» ao lado do título dos Pneus e o carrinho no cabeçalho', inicio);
     certo(fora.length === 0 && erros.length === 0, '   nenhum pedido para fora e nenhum erro na consola', [...fora, ...erros]);
     await ctx.close();
     const p = await novaPagina(BASE, w, { fuso: 'America/New_York' });

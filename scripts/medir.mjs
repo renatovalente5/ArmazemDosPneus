@@ -13,7 +13,8 @@
  *  · letra<12  — texto visível com menos de 12 px;
  *  · campos<16 — input/select/textarea com menos de 16 px no telemóvel (o iPhone aproxima a página);
  *  · após rodapé — espaço entre o fim do rodapé e o fim da página (tem de ser 0).
- * No início (index.html): a altura ≤ 3 500 px a 390 e a 1440 (com a loja aberta é só aviso); a 390×844 o fundo de
+ * No início (index.html): a altura ≤ 3 500 px a 390 e a 1440, nos dois estados (sem fila de produtos, o Renato a 1 dez
+ * 2026: com ela, a loja aberta passava dos 4 000 px); a 390×844 o fundo de
  * [data-medir="botoes-capa"] ≤ 844 (os botões no primeiro ecrã); a 1440×900, 1413×1000 e 1920×1080, do fundo do
  * cabeçalho ao cimo de [data-medir="titulo-capa"] ≤ 120 px. Com a loja aberta, na loja.html (a 320 e a 1440):
  * «Adicionar» abre a gaveta dentro do ecrã, com o artigo e o contador, e o Esc fecha-a (sem seguir «Finalizar»).
@@ -258,15 +259,12 @@ for (const pag of PAGS) {
     const maisMau = m.larguraMais > 0 || m.quem.length > 0;
     const alturaMau = pag === INICIO && (w === 390 || w === 1440) && m.altura > ALTURA_MAX;
     const rodapeMau = m.aposRodape === null || m.aposRodape > 1;
-    console.log(pag.nome.padEnd(LARG) + col(w, 6) + col(m.altura, 9, alturaMau && !ABERTA)
+    console.log(pag.nome.padEnd(LARG) + col(w, 6) + col(m.altura, 9, alturaMau)
       + col(m.larguraMais > 0 ? `+${m.larguraMais}` : m.quem.length ? 'sai' : 0, 9, maisMau)
       + col(m.erros.length, 9, m.erros.length > 0) + col(m.letra.length, 10, m.letra.length > 0)
       + col(tel ? m.campos.length : '', 11, m.campos.length > 0) + col(m.aposRodape === null ? 'sem rodapé' : m.aposRodape, 13, rodapeMau));
     const onde = `${pag.nome} ${w}`;
-    if (alturaMau) {
-      if (ABERTA) avisos.push(`${onde}: a página inicial passa de ${ALTURA_MAX} px (tem ${m.altura}) — com a loja aberta é só aviso`);
-      else falha(onde, `a página inicial passa de ${ALTURA_MAX} px (tem ${m.altura})`);
-    }
+    if (alturaMau) falha(onde, `a página inicial passa de ${ALTURA_MAX} px (tem ${m.altura})`);
     if (maisMau) falha(onde, `${m.larguraMais > 0 ? 'largura a mais' : 'sai do ecrã'}${m.quem.length ? ' — ' + m.quem.slice(0, 3).map((q) => q.replace(/ \(.*\)$/, '')).join('; ') : ''}`);
     for (const e of [...new Set(m.erros)].slice(0, 6)) falha(onde, e);
     if (m.letra.length) falha(onde, `letra < 12 px — ${m.letra.slice(0, 3).join('; ')}${m.letra.length > 3 ? ` e mais ${m.letra.length - 3}` : ''}`);
@@ -287,7 +285,7 @@ const dist = Object.entries(capaPC).map(([e, m]) => {
   return `${e} ${d === null ? '—' : `${d} px`}${mau ? ' ✗' : ''}`;
 });
 console.log(`  cabeçalho → título: ${dist.join(' · ')}  (≤ ${TITULO_MAX})`);
-console.log(`  altura da inicial: ${R[INICIO.nome][390].altura} px a 390 · ${R[INICIO.nome][1440].altura} px a 1440 (≤ ${ALTURA_MAX}${ABERTA ? '; com a loja aberta, só aviso' : ''})`);
+console.log(`  altura da inicial: ${R[INICIO.nome][390].altura} px a 390 · ${R[INICIO.nome][1440].altura} px a 1440 (≤ ${ALTURA_MAX})`);
 
 if (ABERTA) {
   console.log('\nLoja aberta (loja.html)');
