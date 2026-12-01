@@ -83,8 +83,9 @@ MARCADORES = [
 ATRIBUTOS = [
     'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto',
     'facebook', 'mapa-embed', 'mapa-link', 'ral-url', 'livro-reclamacoes',
-    # A aparência C: «Como chegar» (o mapa do painel) e o horário para o «Aberto agora».
-    'como-chegar', 'horario',
+    # A aparência C: «Como chegar» (o mapa do painel) e o horário para o «Aberto agora»; e o
+    # «Como chegar» dos Contactos, ao lado do mapa do OpenStreetMap: o caminho até à loja.
+    'como-chegar', 'horario', 'direcoes',
 ]
 METAS = ['ap:whatsapp', 'ap:telefone']
 # Os marcadores que são variantes, e a condição de cada um. Um marcador de
@@ -847,6 +848,12 @@ def valor_do_atributo(nome, atual, d, ficheiro, linha, reservas=False):
         if not d.facebook:
             falha_da_pagina(ficheiro, linha, 'uma ligação ao Facebook está fora do marcador <!--ap:facebook se=existe-->, e o Facebook está vazio.')
         v = d.facebook
+    elif nome == 'direcoes':
+        # O «Como chegar» dos Contactos (ao lado do mapa do OpenStreetMap): o
+        # caminho no Google Maps até às coordenadas da loja (Dados da empresa ›
+        # Coordenadas); sem elas, ou fora do mundo, até à morada.
+        destino = f'{d.geo["lat"]},{d.geo["lng"]}' if d.geo else d.pesquisa_do_mapa()
+        v = f'https://www.google.com/maps/dir/?api=1&destination={destino}'
     elif nome == 'como-chegar':
         # «Como chegar»: o mapa que o dono pôs no painel; sem ele (ou mal
         # escrito), a pesquisa pela morada, como o mapa-link.

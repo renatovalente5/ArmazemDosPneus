@@ -178,8 +178,8 @@ function novoWorker(origem, site = SITE) {
 
 /* ---------------------------------------------------------------- o browser */
 let browser;
-async function novaPagina(base, w, { largura = 1280, altura = 900 } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-PT' });
+async function novaPagina(base, w, { largura = 1280, altura = 900, fuso } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-PT', ...(fuso ? { timezoneId: fuso } : {}) });
   const fora = [];
   await ctx.route('**/*', (route) => {
     const u = route.request().url();
@@ -407,7 +407,7 @@ try {
 
   /* ============================================================ 6b */
   /* FR2 (a aparência C, dez 2026): com a loja aberta, o carrinho do cabeçalho também nas páginas novas da raiz. */
-  for (const pagina of ['servicos.html']) {
+  for (const pagina of ['servicos.html', 'contactos.html']) {
     secao(`a loja aberta: o carrinho do cabeçalho em ${pagina}`);
     const w = novoWorker(BASE);
     const carrinho = noCarrinho(publicado, [JANTE, 1], [SEMI_CONTI, 1]);
@@ -439,6 +439,62 @@ try {
     }
   }
 
+  /* ============================================================ 6c */
+  secao('os Contactos: o pedido de orçamento, o mapa que não pede nada e o «Aberto agora» pela hora de Lisboa');
+  {
+    const w = novoWorker(BASE);
+    const { ctx, page, fora, erros } = await novaPagina(BASE, w);
+    // O window.open apanhado: o que o pedido de orçamento abriria (o WhatsApp), sem abrir nada.
+    await page.addInitScript(() => { window.__abertos = []; window.open = (u, alvo, extra) => { window.__abertos.push([String(u), alvo, extra]); return null; }; });
+    await page.goto(`${BASE}/contactos.html`);
+    await page.click('#quote-form button[type="submit"]');
+    const vazio = await page.evaluate(() => ({ invalido: document.getElementById('q-nome')?.getAttribute('aria-invalid'), foco: document.activeElement?.id, abertos: window.__abertos.length }));
+    certo(vazio.invalido === 'true' && vazio.foco === 'q-nome' && vazio.abertos === 0, 'o pedido de orçamento sem nome: o campo fica marcado (aria-invalid) e com o foco, e nada se abre', vazio);
+    await page.fill('#q-nome', 'Ana');
+    await page.selectOption('#q-servico', 'Travões');
+    await page.fill('#q-medida', '205/55 R16');
+    await page.fill('#q-mensagem', 'Duas rodas.');
+    await page.click('#quote-form button[type="submit"]');
+    const abertos = await page.evaluate(() => window.__abertos);
+    const esperado = 'https://wa.me/351935218857?text=' + encodeURIComponent('Olá! Sou Ana. Preciso de: Travões. Medida do pneu: 205/55 R16. Duas rodas. Podem dar-me um orçamento?');
+    certo(abertos.length === 1 && abertos[0][0] === esperado && abertos[0][1] === '_blank' && /noopener/.test(abertos[0][2] || ''),
+      '   com o nome: abre o WhatsApp (num separador novo) com a mensagem escrita — nome, serviço, medida e mensagem', abertos);
+    certo((await page.getAttribute('#q-nome', 'aria-invalid')) === null, '   e a marca de erro do nome sai');
+    const mapa = await page.evaluate(() => {
+      const s = document.querySelector('.mapa-c__desenho'); const r = s ? s.getBoundingClientRect() : null;
+      const l = document.querySelector('.mapa-c__ligacao'); const cc = document.querySelector('.onde__texto a.botao');
+      const credito = document.querySelector('.mapa-c__credito a');
+      if (credito) credito.scrollIntoView({ block: 'center' });
+      const c = credito ? credito.getBoundingClientRect() : null;
+      const noCredito = c ? document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)?.closest('a')?.getAttribute('href') : null;
+      const m = l ? l.getBoundingClientRect() : null;
+      const noMapa = m ? document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2)?.closest('a')?.className : null;
+      return {
+        visivel: !!r && r.width > 200 && r.height > 150, iframes: document.querySelectorAll('iframe').length,
+        ligacao: l && [l.getAttribute('href'), l.target, l.rel], credito: credito?.getAttribute('href'), noCredito, noMapa,
+        chegar: cc && [cc.getAttribute('href'), cc.target, cc.rel],
+      };
+    });
+    certo(mapa.visivel && mapa.iframes === 0 && fora.length === 0, 'o mapa vê-se logo, sem iframe e sem nenhum pedido para fora (nada à Google nem ao OpenStreetMap)', { ...mapa, fora });
+    certo(JSON.stringify(mapa.ligacao) === JSON.stringify(['https://maps.app.goo.gl/7zmkjQksjeACTZBy6', '_blank', 'noopener']) && mapa.noMapa === 'mapa-c__ligacao',
+      '   tocar no mapa abre a loja no Google Maps (o mapa do painel), num separador novo', mapa);
+    certo(mapa.credito === 'https://www.openstreetmap.org/copyright' && mapa.noCredito === mapa.credito, '   e o crédito «© OpenStreetMap» fica por cima do mapa e liga à licença', mapa);
+    certo(JSON.stringify(mapa.chegar) === JSON.stringify(['https://www.google.com/maps/dir/?api=1&destination=40.8992781,-8.6205027', '_blank', 'noopener']),
+      '«Como chegar» dá o caminho no Google Maps até às coordenadas da loja, num separador novo', mapa.chegar);
+    certo(erros.length === 0, '   nenhum erro na consola', erros);
+    await ctx.close();
+    /* O «Aberto agora» num browser noutro fuso (Nova Iorque): a hora que conta é a de Lisboa. */
+    for (const [quando, texto, sim] of [['2026-12-07T10:00:00Z', 'Aberto agora · fecha às 19:00', 'sim'], ['2026-12-06T12:00:00Z', 'Fechado · abre segunda às 9:00', 'nao']]) {
+      const p = await novaPagina(BASE, w, { fuso: 'America/New_York' });
+      await p.page.clock.setFixedTime(new Date(quando));
+      await p.page.goto(`${BASE}/contactos.html`);
+      const e = await p.page.evaluate(() => { const x = document.querySelector('.horario[data-horario] [data-aberto]'); return x ? [x.textContent.trim(), x.getAttribute('data-aberto'), Intl.DateTimeFormat().resolvedOptions().timeZone] : null; });
+      certo(e && e[0] === texto && e[1] === sim && e[2] === 'America/New_York', `«Aberto agora» num browser em Nova Iorque, a ${quando}: «${texto}» (data-aberto="${sim}")`, e);
+      certo(p.erros.length === 0 && p.fora.length === 0, '   nenhum erro nem pedido para fora', [...p.erros, ...p.fora]);
+      await p.ctx.close();
+    }
+  }
+
   /* ============================================================ 7 */
   secao('a loja em «Brevemente» (shop.mode): um carrinho guardado no browser não aparece nem chega ao checkout');
   {
@@ -454,7 +510,7 @@ try {
     for (const [largura, altura] of [[1280, 900], [375, 812]]) {
       const { ctx, page, fora, erros } = await novaPagina(BASE_B, w, { largura, altura });
       await ctx.addInitScript((c) => { try { localStorage.setItem('ap-cart-v2', JSON.stringify(c)); } catch (e) { /* sem armazenamento */ } }, carrinho);
-      for (const pagina of ['index.html', 'servicos.html', 'loja.html', 'checkout.html']) {
+      for (const pagina of ['index.html', 'servicos.html', 'contactos.html', 'loja.html', 'checkout.html']) {
         await page.goto(`${BASE_B}/${pagina}`);
         await page.waitForLoadState('load');
         await page.waitForTimeout(300);

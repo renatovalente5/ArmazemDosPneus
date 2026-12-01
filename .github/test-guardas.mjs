@@ -1005,9 +1005,9 @@ try {
     const RAIZ_DIF = mkdtempSync(join(TMP, 'diferencial-'));
     for (const p of G.paginasHtml(RAIZ)) { mkdirSync(dirname(join(RAIZ_DIF, p)), { recursive: true }); copyFileSync(join(RAIZ, p), join(RAIZ_DIF, p)); }
     writeFileSync(join(RAIZ_DIF, 'pagina-c.html'), `${MARCADORES_C.map((m) => `<div>\n  <!--ap:${m}-->x<!--/ap:${m}-->\n</div>`).join('\n')}
-<a href="x" data-ap-href="como-chegar">Como chegar</a><div class="horario" data-horario="x" data-ap-attr="data-horario:horario"></div>\n`);
+<a href="x" data-ap-href="como-chegar">Como chegar</a><a href="x" data-ap-href="direcoes">Como chegar</a><div class="horario" data-horario="x" data-ap-attr="data-horario:horario"></div>\n`);
     const PAGINAS = [...G.paginasHtml(RAIZ), 'pagina-c.html'];
-    certo(MARCADORES_C.every((m) => G.MARCADORES.includes(m)) && ['como-chegar', 'horario'].every((a) => G.ATRIBUTOS.includes(a)), `a página da C tem os ${MARCADORES_C.length} marcadores novos e os 2 atributos novos (e a guarda conhece-os)`);
+    certo(MARCADORES_C.every((m) => G.MARCADORES.includes(m)) && ['como-chegar', 'horario', 'direcoes'].every((a) => G.ATRIBUTOS.includes(a)), `a página da C tem os ${MARCADORES_C.length} marcadores novos e os 3 atributos novos (e a guarda conhece-os)`);
     const folhas = (o, pre = []) => Object.entries(o).flatMap(([k, v]) => (v !== null && typeof v === 'object' ? folhas(v, [...pre, k]) : [[...pre, k]]));
     const HOSTIS = ['', ' ', '****', 'a****b', '***', '** **', '*a**b*', '**a*', '\u0085', 'x\u0085', '\u001f', 'x\u001fy', '\u001c', '\ufeff',
       '\ufeffx', '\u200b', '\u2028', 'a\u2028b', '\u00a0', '\u3000x\u3000', 'x\ny', 'x\r\ny', '\ud83d', 'x\udc00', 'Montagem 🚗',
@@ -1497,11 +1497,18 @@ try {
     const semLigacoes = paginas.filter((p) => !['termos.html#entrega"', 'livre-resolucao.html"', 'termos.html#cancelamento"'].every((h) => ler(p).includes(h)));
     certo(semLigacoes.length === 0, 'o rodapé de todas as páginas liga para envios, devoluções e reembolsos, e cancelamento', semLigacoes);
 
-    const inicio = ler('index.html');
-    certo(!/cookie-banner|data-cookie/.test(inicio) && !/<iframe/i.test(inicio) && /data-fachada-mapa/.test(inicio), 'sem banner de cookies, e o mapa só com a fachada (nenhum iframe no HTML)');
+    /* As páginas com o pedido de orçamento (o início de antes; os Contactos da C): sem banner de cookies e sem iframe
+       no HTML, com o mapa — o desenho do OpenStreetMap dentro da página (os Contactos da C, sem pedidos nem
+       consentimento) ou a fachada do Google (só o início de antes, até sair) — e a política de privacidade ligada. */
+    const comPedido = paginas.filter((p) => /id="quote-form"/.test(ler(p)));
+    const malPedido = comPedido.filter((p) => {
+      const t = ler(p);
+      return /cookie-banner|data-cookie/.test(t) || /<iframe/i.test(t) || !(/<svg class="mapa-c__desenho"/.test(t) || /data-fachada-mapa/.test(t));
+    });
+    certo(comPedido.length >= 1 && malPedido.length === 0, `sem banner de cookies, nenhum iframe no HTML, e o mapa (o desenho do OpenStreetMap ou a fachada): ${comPedido.join(', ')}`, malPedido.join(', '));
     certo(ler('legal/cookies.html').includes(LC.textoSemCookies({ comMapa: true })), 'a política de cookies diz o textoSemCookies() da biblioteca');
     // A frase curta junto do formulário saiu a 8 nov 2026 (não é obrigatória): a política fica ligada no rodapé da mesma página.
-    certo(inicio.includes('href="legal/privacidade.html"'), 'a página do formulário de orçamento liga para a política de privacidade (rodapé)');
+    certo(comPedido.every((p) => ler(p).includes('href="legal/privacidade.html"')), 'as páginas do formulário de orçamento ligam para a política de privacidade (rodapé)');
     const priv = ler('legal/privacidade.html');
     certo(/Cloudflare, Inc\./.test(priv) && /Stripe/.test(priv) && /Resend/.test(priv) && /Meta Platforms/.test(priv) && /400 dias/.test(priv) && /legal-comum:direitos/.test(priv),
       'a privacidade: os destinatários (Cloudflare, Stripe, Resend, Meta), os 400 dias do KV e os direitos');
@@ -1635,6 +1642,31 @@ try {
     certo(/<img src="assets\/img\/logo-1200\.png" width="1200" height="543" alt="Armazém dos Pneus">/.test(cab || '') && /<img src="assets\/img\/logo-branco-1200\.png" width="1200" height="543" alt="Armazém dos Pneus"/.test(rod || '')
       && !/Gestão|backoffice/.test(rod || '') && !/NIF|<!--ap:denominacao-->|<!--ap:email-->|<!--ap:morada/.test(rod || ''),
       '   o logótipo original no cabeçalho e o de letras brancas no rodapé; o rodapé sem «Gestão» nem a firma, o NIF, o email ou a morada');
+  }
+
+  /* ================================================================== */
+  secao('a aparência C: o mapa dos Contactos (o desenho do OpenStreetMap dentro da página: sem pedidos, cookies nem consentimento)');
+  /* O scripts/mapa.mjs desenha-o com os dados guardados em scripts/osm-armazem.json e escreve-o em scripts/mapa.svg e
+     dentro da contactos.html. Tocar no mapa abre a loja no Google Maps (o mapa do painel); «Como chegar» dá o caminho
+     até às coordenadas da loja; o crédito do OpenStreetMap (ODbL) fica por cima, e também é ligação. */
+  {
+    const t = existsSync(join(RAIZ, 'contactos.html')) ? ler('contactos.html') : '';
+    const svg = existsSync(join(RAIZ, 'scripts', 'mapa.svg')) ? ler('scripts/mapa.svg') : '';
+    const dentro = (t.match(/<!-- mapa: [^>]*-->\n([\s\S]*?)\n\s*<!-- \/mapa -->/) || [])[1] || '';
+    certo(t && svg && dentro === svg.replace(/<!--[\s\S]*?-->\n?/g, '').trim() && /^<svg class="mapa-c__desenho"[^>]*role="img" aria-label="Mapa: /.test(dentro),
+      'a contactos.html tem dentro o mapa que o scripts/mapa.mjs desenhou (o scripts/mapa.svg, sem o comentário)');
+    certo(existsSync(join(RAIZ, 'scripts', 'osm-armazem.json')) && /dados do OpenStreetMap \(© OpenStreetMap contributors, ODbL\)/.test(svg),
+      '   e os dados do OpenStreetMap ficam guardados ao lado do script (o mapa redesenha-se sem rede)');
+    certo(dentro && !/\b(?:href|src)="(?!#)/.test(dentro) && !/url\((?!#)/.test(dentro) && !/<(?:image|use|foreignObject|script)\b/.test(dentro),
+      '   o desenho não pede nada a ninguém (só referências a si próprio, #…)');
+    const figura = (t.match(/<figure class="mapa-c">[\s\S]*?<\/figure>/) || [''])[0];
+    certo(/<a class="mapa-c__ligacao" href="https:\/\/[^"]+" data-ap-href="como-chegar" target="_blank" rel="noopener">[\s\S]*?<span class="so-leitor">Abrir o <!--ap:nome-->[^<]+<!--\/ap:nome--> no Google Maps<\/span><\/a>/.test(figura),
+      'o mapa todo é uma ligação à loja no Google Maps (o mapa do painel, data-ap-href="como-chegar"), num separador novo');
+    certo(/<figcaption class="mapa-c__credito"><a href="https:\/\/www\.openstreetmap\.org\/copyright" target="_blank" rel="noopener">© OpenStreetMap<\/a><\/figcaption>/.test(figura)
+      && figura.indexOf('mapa-c__credito') > figura.indexOf('mapa-c__ligacao'), '   com o crédito «© OpenStreetMap» por cima, também ligação (a licença ODbL)');
+    certo(/<a class="botao botao--cheio" href="https:\/\/www\.google\.com\/maps\/dir\/\?api=1&amp;destination=[^"]+" data-ap-href="direcoes" target="_blank" rel="noopener">[\s\S]{0,700}?<span>Como chegar<\/span><\/a>/.test(t),
+      '«Como chegar»: o caminho no Google Maps até à loja (data-ap-href="direcoes"), num separador novo');
+    certo(t && !/data-fachada-mapa|assets\/js\/mapa\.js|<iframe|output=embed/.test(t), '   e nada da fachada do mapa do Google (nem o mapa.js, nem iframe)');
   }
 
   /* ================================================================== */
@@ -1897,6 +1929,7 @@ esac
         certo(!existsSync(join(pub, '_site', 'admin')) && redirects.includes('/admin https://backoffice.armazemdospneus.pt/ 301') && redirects.includes('/admin/* https://backoffice.armazemdospneus.pt/ 301'),
           'a _site publicada não tem a página do Pages CMS (admin/), e o /admin reencaminha para o painel');
         certo(redirects.includes('/servicos /servicos.html 301'), 'o /servicos (sem .html) reencaminha para a página Serviços (301)', redirects.filter((l) => /servicos/.test(l)).join(' | '));
+        certo(redirects.includes('/contactos /contactos.html 301'), 'o /contactos (sem .html) reencaminha para a página Contactos (301)', redirects.filter((l) => /contactos/.test(l)).join(' | '));
         /* O _headers: um ano de cache para cada fotografia reduzida (o nome muda
            quando ela muda) e um dia para cada letra — uma regra por ficheiro, e
            não «opt/*», que dava o ano também à 404 de um nome que não existe. A

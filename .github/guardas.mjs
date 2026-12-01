@@ -80,8 +80,9 @@ export const VARIANTES = { portes: 'a-combinar', devolucao: 'loja-paga', faceboo
 export const ATRIBUTOS = [
   'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto',
   'facebook', 'mapa-embed', 'mapa-link', 'ral-url', 'livro-reclamacoes',
-  // A aparência C: «Como chegar» (o mapa do painel) e o horário para o «Aberto agora».
-  'como-chegar', 'horario',
+  // A aparência C: «Como chegar» (o mapa do painel) e o horário para o «Aberto agora»; e o
+  // «Como chegar» dos Contactos, ao lado do mapa do OpenStreetMap: o caminho até à loja.
+  'como-chegar', 'horario', 'direcoes',
 ];
 /* As metas que o JS lê (catalog.js, main.js, checkout.js, obrigado.js). Exigem-se
    em TODAS as páginas quando o site.json é obrigatório (OBRIGATORIOS, desde o

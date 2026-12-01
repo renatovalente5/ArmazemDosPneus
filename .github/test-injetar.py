@@ -276,6 +276,13 @@ certo(injetar('<a href="x" data-ap-href="como-chegar">') == '<a href="https://ma
 sem_mapa = copy.deepcopy(EMPRESA); sem_mapa.pop('mapa')
 certo(injetar('<a href="x" data-ap-href="como-chegar">', dados(empresa=sem_mapa)) == injetar('<a href="x" data-ap-href="mapa-link">', dados(empresa=sem_mapa)).replace('mapa-link', 'como-chegar'),
       '   sem mapa (ou mal escrito): a pesquisa pela morada, a mesma do mapa-link')
+# «Como chegar» dos Contactos (o mapa do OpenStreetMap, 1 dez 2026): o caminho no Google Maps até à loja.
+certo(injetar('<a href="x" data-ap-href="direcoes">') == '<a href="https://www.google.com/maps/dir/?api=1&amp;destination=40.8992781,-8.6205027" data-ap-href="direcoes">',
+      'direcoes: o caminho no Google Maps até às coordenadas da loja (Dados da empresa › Coordenadas)', injetar('<a href="x" data-ap-href="direcoes">'))
+for porque, e_mau in (('sem coordenadas', lambda e: e.pop('geo')), ('coordenadas fora do mundo', lambda e: e.update(geo={'lat': 140, 'lng': 1}))):
+    e7 = copy.deepcopy(EMPRESA); e_mau(e7)
+    certo(injetar('<a href="x" data-ap-href="direcoes">', dados(empresa=e7)) == '<a href="https://www.google.com/maps/dir/?api=1&amp;destination=Travessa%20do%20Navega%20436%20F%2C%203885-183%20Arada%2C%20Ovar" data-ap-href="direcoes">',
+          f'   {porque}: o caminho até à morada')
 hj = injetar('<div class="horario" data-horario="x" data-ap-attr="data-horario:horario">')
 certo('data-horario="{&quot;seg&quot;:[[&quot;09:00&quot;,&quot;19:00&quot;]],' in hj and '&quot;dom&quot;:[]}"' in hj, 'horario (atributo): os períodos de cada dia, em JSON escapado, para o «Aberto agora»', hj)
 dois = injetar('<i data-horario="x" data-ap-attr="data-horario:horario">', d_h)
@@ -403,7 +410,7 @@ for rel in ('index.html', 'loja.html'):
 # As páginas da C (dez 2026): «Loja» com a etiqueta no cabeçalho, no menu do telemóvel e no rodapé; com a loja aberta,
 # o carrinho no cabeçalho, a gaveta e o cart.js (só nas páginas da raiz, onde o cart.js carrega).
 ETIQUETA_C = re.escape('<span class="etiqueta">Brevemente</span>')
-for rel in ('servicos.html',):
+for rel in ('servicos.html', 'contactos.html'):
     for onde, re_nav in (('cabeçalho', r'<nav class="topo__nav".*?</nav>'), ('menu do telemóvel', r'<div class="menu" id="menu".*?</nav>'), ('rodapé', r'<nav class="rodape__nav".*?</nav>')):
         nav_b = (re.search(re_nav, pub_breve.get(rel, ''), re.S) or re.search(r'$', '')).group(0)
         nav_a = (re.search(re_nav, pub_aberta.get(rel, ''), re.S) or re.search(r'$', '')).group(0)
@@ -444,7 +451,7 @@ certo(A('ral-url') == '<a href="https://www.cniacc.pt" data-ap-href="ral-url">t<
 certo(injetar("<a data-ap-href='tel' class=x href='y'>") == "<a data-ap-href='tel' class=x href='tel:+351935218857'>", 'atributo em qualquer ordem e com aspas simples')
 certo(injetar('<meta name="ap:whatsapp" content="x" data-ap-meta /><meta name="ap:telefone" content="y" data-ap-meta />') == '<meta name="ap:whatsapp" content="351935218857" data-ap-meta /><meta name="ap:telefone" content="935 218 857" data-ap-meta />', 'as duas metas')
 certo(set(I.ATRIBUTOS) == {'tel', 'tel-2', 'whatsapp', 'whatsapp-orcamento', 'whatsapp-orcamento-servico', 'mailto', 'facebook', 'mapa-embed', 'mapa-link', 'ral-url', 'livro-reclamacoes',
-                           'como-chegar', 'horario'}, 'a lista dos atributos é a desta bateria (com os da C: como-chegar e horario, na secção «os marcadores da C»)')
+                           'como-chegar', 'horario', 'direcoes'}, 'a lista dos atributos é a desta bateria (com os da C: como-chegar, horario e direcoes, na secção «os marcadores da C»)')
 
 # =============================================================================
 secao('o escape')
@@ -710,10 +717,15 @@ secao('o caminho do cliente: cada campo mudado, sobre as páginas verdadeiras')
 HOJE = site_publicado()
 
 
+# O mapa dos Contactos é um desenho da rua com os dados do OpenStreetMap (o scripts/mapa.mjs redesenha-o), e não um
+# texto do painel: o nome da rua que lá se lê não conta para «o antigo desapareceu».
+sem_desenho_do_mapa = lambda t: re.sub(r'<svg class="mapa-c__desenho".*?</svg>', '', t, flags=re.S)
+
+
 def muda(desc, novo_aparece, antigo_some, site=None, empresa=None, settings=None, minimo=1, excepto=()):
     pub = site_publicado(site, empresa, settings)
     n_novo = em_todas(pub, novo_aparece)
-    restos = {rel: t.count(antigo_some) for rel, t in pub.items() if antigo_some in t and rel not in excepto}
+    restos = {rel: sem_desenho_do_mapa(t).count(antigo_some) for rel, t in pub.items() if antigo_some in sem_desenho_do_mapa(t) and rel not in excepto}
     antes = em_todas(HOJE, antigo_some)
     certo(n_novo >= minimo and not restos and antes > 0,
           f'{desc}: «{novo_aparece}» aparece {n_novo}×, e o antigo (estava {antes}×) desapareceu de todas as páginas',
@@ -742,8 +754,12 @@ certo('Rua%20Nova%2012%2C%203885-183' in pub['index.html'] and negocio(pub['inde
 pub = muda('código postal', '4000-123', '3885-183', empresa=e_(lambda e: e['morada'].update(cp='4000-123')), minimo=8)
 pub = muda('localidade e concelho iguais', '4000-123 Porto<', '3885-183', empresa=e_(lambda e: e['morada'].update(cp='4000-123', localidade='Porto', concelho='Porto')), minimo=3)
 certo('Porto, Porto' not in ''.join(pub.values()), '   «Porto, Porto» não se repete: o concelho só aparece quando é outro')
-muda('NIF', '500000000', '516324950', empresa=e_(lambda e: e.update(nif='500000000')), minimo=9)
-muda('denominação', 'Outra Empresa, Lda.', 'Motivar', empresa=e_(lambda e: e.update(denominacao='Outra Empresa, Lda.')), minimo=6)
+certo('Motivar &amp; Lucrar, Unipessoal, Lda. · NIF 516324950 · Travessa do Navega, 436 F, 3885-183 Arada, Ovar' in HOJE.get('contactos.html', ''),
+      'Contactos: a identificação da empresa (denominação, NIF e morada), que saiu do rodapé')
+pub = muda('NIF', '500000000', '516324950', empresa=e_(lambda e: e.update(nif='500000000')), minimo=9)
+certo('NIF 500000000' in pub.get('contactos.html', ''), '   e nos Contactos')
+pub = muda('denominação', 'Outra Empresa, Lda.', 'Motivar', empresa=e_(lambda e: e.update(denominacao='Outra Empresa, Lda.')), minimo=6)
+certo('<p class="empresa">Outra Empresa, Lda. · NIF' in pub.get('contactos.html', ''), '   e nos Contactos')
 pub = muda('nome', 'Pneus do Norte', '«Armazém dos Pneus»', empresa=e_(lambda e: e.update(nome='Pneus do Norte')), minimo=8)
 # Grupo 1 da auditoria legal (22 out 2026): os Termos listam os centros RAL de
 # todo o país (biblioteca legal-comum, ralHtml de âmbito nacional) e já não só
@@ -756,6 +772,8 @@ pub = site_publicado(empresa=e_(lambda e: e.update(capital_social=5000, conserva
 certo('NIF 516324950. Capital social: 5000,00 €. Matriculada na Conservatória do Registo Comercial de Ovar. Sede:' in pub['legal/termos.html'], 'capital social e conservatória: entram na identificação dos Termos')
 pub = muda('horário', 'Seg. a Sex.: 8h30 – 12h30 e 14h – 18h', '9h – 19h', site=c(lambda s: s['horario']['dias'].update({k: iv(('08:30', '12:30'), ('14:00', '18:00')) for k in ['seg', 'ter', 'qua', 'qui', 'sex']})))
 certo(negocio(pub['index.html'])['openingHoursSpecification'][0]['opens'] == '08:30', '   e o JSON-LD diz o horário novo')
+certo('&quot;08:30&quot;' in (re.search(r'data-horario="[^"]*"', pub.get('contactos.html', '')) or re.search(r'$', '')).group(0) and '<dd>8:30–12:30 e 14:00–18:00</dd>' in pub.get('contactos.html', ''),
+      '   e os Contactos: as linhas («8:30–12:30 e 14:00–18:00») e o data-horario do «Aberto agora»')
 novo_servico = {'id': 'diagnostico', 'titulo': 'Diagnóstico', 'texto': 'Diagnóstico **eletrónico** multimarca.', 'icone': 'generico'}
 pub = muda('serviços: tirar um e pôr outro', '<h3>Diagnóstico</h3><p>Diagnóstico <strong>eletrónico</strong> multimarca.</p>', 'Embraiagem', site=c(lambda s: s.update(servicos=[x for x in s['servicos'] if x['id'] != 'embraiagem'] + [novo_servico])))
 certo(I.ICONES['generico'] in pub['index.html'] and [x['itemOffered']['name'] for x in negocio(pub['index.html'])['hasOfferCatalog']['itemListElement']][-1] == 'Diagnóstico', '   com o desenho genérico, e no JSON-LD')
