@@ -20,7 +20,7 @@ import { GARANTIA_BENS, GARANTIA_USADOS_18, AVISO_RETOMA } from '../legal-comum/
 import { link, separador } from '../src/email-html.js';
 import { blocosDosTermos } from '../src/condicoes.js';
 import worker from '../src/index.js';
-import { kvFalso, redeFalsa, palco, eventos, SITE, TERMOS_DO_REPOSITORIO } from './palco.mjs';
+import { kvFalso, redeFalsa, palco, eventos, SITE, TERMOS_DO_REPOSITORIO, pdfDoEmail, semQuebras } from './palco.mjs';
 import { ENV_HOJE, PRODUTOS, SETTINGS_HOJE, SITE_A2, EMPRESA_A2, PEDIDOS } from './dados.mjs';
 
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -54,6 +54,20 @@ export function comoAntes(emails) {
         .replace(/obrigado\.html\?session_id=cs_[A-Za-z0-9_]+/g, 'obrigado.html')
         .replace(ANEXOS_HTML, '');
     }
+    /* A CONFIRMAÇÃO DESDE 1 DEZ 2026: o texto legal saiu do corpo para um PDF
+       anexo (mail.js, confirmacaoCliente). O começo (artigos, entrega, prazo e
+       o botão) ficou igual, e é só esse que se compara: corta-se a de antes e
+       a de agora no mesmo sítio (por isso os chamadores passam as duas por
+       aqui), e o anexo sai. O resto prova-se no PDF (grupo1.mjs). */
+    if (/confirmada/.test(o.subject || '')) {
+      o.text = o.text.split(/\n\n(?=DIREITO DE LIVRE RESOLUÇÃO\n|Em anexo vão as condições)/)[0];
+      if (o.html) {
+        const i = o.html.indexOf(separador());
+        o.html = (i >= 0 ? o.html.slice(0, i) : o.html)
+          .replace('As condições da compra vão em anexo (PDF).', 'Prazo de entrega e direito de livre resolução em baixo.');
+      }
+    }
+    delete o.attachments;
     return o;
   });
 }
@@ -97,44 +111,69 @@ export async function correr({ ok }) {
   const eq = (nome, a, b) => ok(nome, JSON.stringify(a) === JSON.stringify(b), `\n     obtido:   ${JSON.stringify(a)}\n     esperado: ${JSON.stringify(b)}`);
   const SIGLAS = ['CICAP', 'CACCL', 'CIAB', 'TRIAVE', 'CACRC', 'CIMAAL', 'CACC RAM', 'CIMARA', 'CAUAL', 'CNIACC'];
 
-  console.log('\nGrupo 1 — o email de confirmação: telefone, garantia, retoma, RAL, formulário e condições gerais');
+  console.log('\nGrupo 1 — a confirmação: o corpo curto, e no PDF o telefone, a garantia, a retoma, a RAL, o formulário e as condições gerais');
   const R = await conduzir({ mb: true });
   const { text, html } = R.confirmacao;
+  /* Desde 1 dez 2026 o texto legal vai num PDF anexo (mail.js,
+     confirmacaoCliente): o corpo leva só a encomenda. As peças do grupo 1
+     provam-se agora no PDF; as frases procuram-se sem as quebras de linha da
+     página. */
+  const pdfLinhas = pdfDoEmail(R.confirmacao) || '';
+  const pdf = semQuebras(pdfLinhas);
+  const anexo = (R.confirmacao.attachments || [])[0];
+  ok('a confirmação leva um PDF, condicoes-<encomenda>.pdf, «Condições da sua compra»',
+    (R.confirmacao.attachments || []).length === 1 && anexo.filename === `condicoes-${R.encomenda.order_id}.pdf` && anexo.content_type === 'application/pdf'
+    && pdf.startsWith(`Condições da sua compra Encomenda ${R.encomenda.order_id} · Armazém dos Pneus`), anexo && anexo.filename);
+  ok('o corpo é curto e já não leva o texto legal (texto e html)',
+    text.length < 2500 && !/RESOLUÇÃO ALTERNATIVA|Resolução alternativa|ANEXO 1|Anexo 1|ANEXO 2|CICAP|Formulário de livre resolução|Livro de Reclamações/.test(text + html), text.length);
+  const nota = 'Em anexo vão as condições da compra, a garantia e o formulário de livre resolução (PDF).';
+  ok('o corpo diz que as condições vão em anexo, no texto e no html', text.includes(`\n${nota}\n`) && html.includes(nota));
+  ok('o corpo diz quem vende (denominação, nome e NIF), no texto e no html',
+    text.includes('\nVendido por Motivar & Lucrar, Unipessoal, Lda. («Armazém dos Pneus»), NIF 516324950.\n')
+    && html.includes('Vendido por Motivar &amp; Lucrar, Unipessoal, Lda. («Armazém dos Pneus»), NIF 516324950.'));
 
-  // Telefone com a nota (DL 59/2021), no Vendedor e no email do Multibanco.
-  eq('texto: o Vendedor com a nota do custo da chamada', bloco(text, 'VENDEDOR')[2], '  935 218 857 (Chamada para a rede móvel nacional) · loja@exemplo.pt');
-  ok('html: o Vendedor com a nota', html.includes('<br>935 218 857 (Chamada para a rede móvel nacional) · loja@exemplo.pt</p>'));
+  // Telefone com a nota (DL 59/2021), no Vendedor do PDF e no email do Multibanco.
+  ok('PDF: o Vendedor com a nota do custo da chamada', pdf.includes('VENDEDOR Motivar & Lucrar, Unipessoal, Lda. ("Armazém dos Pneus") NIF 516324950 · Travessa do Navega, 436 F, 3885-183 Arada, Ovar 935 218 857 (Chamada para a rede móvel nacional) · loja@exemplo.pt'), pdf);
   ok('Multibanco: «Dúvidas?» com a nota, no texto e no html',
     R.referencia.text.includes('\n  Dúvidas? 935 218 857 (Chamada para a rede móvel nacional)\n') && R.referencia.html.includes('Dúvidas? 935 218 857 (Chamada para a rede móvel nacional)</p>'));
-  ok('nenhum telefone da loja fica sem a nota (texto e html dos dois emails)',
-    ![text, html, R.referencia.text, R.referencia.html].some((t) => /935 218 857(?! \(Chamada)/.test(t)));
+  ok('nenhum telefone da loja fica sem a nota (texto e html dos dois emails, e o PDF)',
+    ![text, html, R.referencia.text, R.referencia.html, pdf].some((t) => /935 218 857(?! \(Chamada)/.test(t)));
 
   // Garantia (DL 84/2021): os 3 anos; sem seminovos, nada dos 18 meses.
-  eq('texto: a garantia é a de 3 anos (GARANTIA_BENS)', bloco(text, 'GARANTIA'), [`  ${GARANTIA_BENS}`]);
-  ok('html: a mesma frase', html.includes(escHtml(GARANTIA_BENS)));
-  ok('sem seminovos, nada sobre os 18 meses', !text.includes(GARANTIA_USADOS_18) && !html.includes(escHtml(GARANTIA_USADOS_18)));
+  ok('PDF: a garantia é a de 3 anos (GARANTIA_BENS)', pdf.includes(`GARANTIA ${semQuebras(GARANTIA_BENS)}`));
+  ok('corpo: «3 anos de garantia», no texto e no html', text.includes('Os artigos têm 3 anos de garantia.') && html.includes('Os artigos têm 3 anos de garantia.'));
+  ok('sem seminovos, nada sobre os 18 meses', !pdf.includes(semQuebras(GARANTIA_USADOS_18)) && !text.includes(GARANTIA_USADOS_18) && !html.includes(escHtml(GARANTIA_USADOS_18)));
 
-  // Retoma (DL 152-D/2017): a bateria do carrinho.
+  // Retoma (DL 152-D/2017): a bateria do carrinho, no corpo e no PDF.
   const retoma = AVISO_RETOMA({ tipos: ['baterias'] });
-  eq('texto: a retoma da bateria', bloco(text, 'RETOMA DO USADO'), [`  ${retoma}`]);
-  ok('html: a mesma frase', html.includes(`>Retoma do usado</h2><p style="margin:0 0 16px 0;">${escHtml(retoma)}</p>`));
+  ok('corpo: a retoma da bateria, no texto e no html', text.includes(`\n${retoma}\n`) && html.includes(escHtml(retoma)));
+  ok('PDF: a retoma, na sua secção', pdfLinhas.includes('\nRETOMA DO USADO\n') && pdf.includes(`RETOMA DO USADO ${semQuebras(retoma)}`));
   eq('a linha da bateria leva a marca da retoma; a da jante não', R.encomenda.lines.map((l) => l.retoma ?? null), [null, 'baterias']);
   const L = await conduzir({ pedido: PEDIDOS.loja });
-  ok('sem pneus novos nem baterias (só jantes), não há retoma', !/RETOMA DO USADO|Retoma do usado/.test(L.confirmacao.text + L.confirmacao.html));
+  ok('sem pneus novos nem baterias (só jantes), não há retoma',
+    !/RETOMA DO USADO|Retoma do usado|pode entregar-nos gratuitamente/.test(L.confirmacao.text + L.confirmacao.html + (pdfDoEmail(L.confirmacao) || '')));
 
-  // RAL (Lei 144/2015): os 10 centros, sem «aderimos» nem a plataforma ODR.
-  const ral = bloco(text, 'RESOLUÇÃO ALTERNATIVA DE LITÍGIOS');
-  ok('texto: os 10 centros de competência genérica', ral && SIGLAS.every((s) => ral.some((l) => l.includes(`- ${s} — `))), ral);
-  ok('html: os 10 centros, cada um com a ligação', SIGLAS.every((s) => html.includes(`<li style="margin:0 0 4px 0;">${s} — `)) && (html.match(/<li style="margin:0 0 4px 0;">/g) || []).length === 10);
-  ok('nem «aderimos» nem a plataforma ODR', !/aderimos|ec\.europa\.eu\/consumers\/odr/i.test(text + html));
+  // RAL (Lei 144/2015): os 10 centros, no PDF, sem «aderimos» nem a plataforma ODR.
+  ok('PDF: os 10 centros de competência genérica', pdfLinhas.includes('\nRESOLUÇÃO ALTERNATIVA DE LITÍGIOS\n') && SIGLAS.every((s) => pdfLinhas.includes(`\n- ${s} — `)));
+  ok('nem «aderimos» nem a plataforma ODR', !/aderimos|ec\.europa\.eu\/consumers\/odr/i.test(text + html + pdf));
   // A livre resolução diz o prazo e como se exerce, sem empurrar o cliente para desistir (22 nov 2026, o Renato).
   ok('livre resolução: nem «sem indicar qualquer motivo», nem «basta comunicar-nos», nem «mudar de ideias»',
-    /Direito de livre resolução/i.test(text) && !/indicar qualquer motivo|basta comunicar|sem dar justifica|mudar de ideias/i.test(text + html));
+    pdfLinhas.includes('DIREITO DE LIVRE RESOLUÇÃO') && !/indicar qualquer motivo|basta comunicar|sem dar justifica|mudar de ideias/i.test(text + html + pdf));
+  ok('livre resolução: o prazo e o reembolso, no PDF',
+    pdf.includes(`Tem 14 dias, a contar da data em que recebe os bens, para resolver este contrato. Para o exercer, comunique-nos a sua decisão — por email, telefone, ou usando o formulário em ${SITE}/legal/livre-resolucao.html (o modelo do formulário vai também no fim deste documento). Reembolsamos em 14 dias, pelo mesmo meio de pagamento, incluindo os portes de entrega standard.`));
 
-  // Formulário de livre resolução (DL 24/2014, Anexo, Parte B), com o vendedor.
+  // A renúncia da montagem imediata (DL 24/2014, art. 17.º): só a quem a pediu EXPRESSAMENTE.
+  const notaMI = 'Nota: pediu expressamente a montagem imediata. Uma vez prestado esse serviço, perde o direito de livre resolução quanto a ele — mantendo-o integralmente quanto aos bens.';
+  const frase = 'da montagem imediata que pediu, deixa de poder desistir depois de feita';
+  ok('montagem imediata pedida: a nota no PDF, e a frase no corpo (texto e html)',
+    semQuebras(pdfDoEmail(L.confirmacao)).includes(notaMI) && L.confirmacao.text.includes(frase) && L.confirmacao.html.includes(frase));
+  const SoMontagem = await conduzir({ pedido: { ...PEDIDOS.loja, montagem: true, montagem_imediata: false } });
+  ok('só montagem, sem a imediata: nem a nota nem a frase (seria afirmar uma renúncia que não existiu)',
+    SoMontagem.confirmacao && !/montagem imediata/i.test(SoMontagem.confirmacao.text + SoMontagem.confirmacao.html + (pdfDoEmail(SoMontagem.confirmacao) || '')));
+
+  // Formulário de livre resolução (DL 24/2014, Anexo, Parte B), com o vendedor, no fim do PDF.
   const para = '— Para Motivar & Lucrar, Unipessoal, Lda. («Armazém dos Pneus»), Travessa do Navega, 436 F, 3885-183 Arada, Ovar, loja@exemplo.pt:';
-  ok('texto: o Anexo 1 é o formulário, com o vendedor preenchido', text.includes('ANEXO 1 — FORMULÁRIO DE LIVRE RESOLUÇÃO\n\nFormulário de livre resolução\n') && text.includes(para));
-  ok('html: o mesmo formulário (escapado)', html.includes('>Anexo 1 — Formulário de livre resolução</h2>') && html.includes(escHtml(para)));
+  ok('PDF: o formulário no fim, com o vendedor preenchido', pdfLinhas.includes('\nFORMULÁRIO DE LIVRE RESOLUÇÃO\nFormulário de livre resolução\n') && pdf.includes(semQuebras(para)));
 
   // Condições gerais (DL 7/2004, art. 31.º): as do checkout, guardadas no KV.
   const hash = R.encomenda.condicoes_gerais;
@@ -145,11 +184,11 @@ export async function correr({ ok }) {
     R.escritasDoCheckout.map((o) => o.split(':')[0]), ['put order', 'put session', 'put termos']);
   const R2 = await conduzir({ kv: R.kv });
   eq('um segundo /checkout com os mesmos Termos não os grava outra vez', R2.escritasDoCheckout.map((o) => o.split(':')[0]), ['put order', 'put session']);
-  ok('texto: o Anexo 2 traz os Termos, com o título em maiúsculas e a ligação por extenso',
-    text.includes('ANEXO 2 — CONDIÇÕES GERAIS') && text.includes('\n1. OBJETO\n') && text.includes('  - Carrega em «Pagar agora».')
-    && text.includes('modelo de formulário (https://armazemdospneus.pt/legal/livre-resolucao.html) & o seu uso é facultativo.'));
-  ok('html: o Anexo 2 com os mesmos blocos', html.includes('>Anexo 2 — Condições gerais</h2>') && html.includes('Como se faz a encomenda') && html.includes('• Escolhe os artigos.'));
-  ok('nada dos marcadores, do SVG nem do texto só para leitores de ecrã', !/<!--|ap:atualizacao|abre numa nova janela|<path/.test(text) && !/ap:atualizacao|abre numa nova janela/.test(html));
+  ok('PDF: as condições gerais trazem os Termos do checkout, com os títulos, os itens e a ligação por extenso',
+    pdfLinhas.includes('CONDIÇÕES GERAIS (OS TERMOS E CONDIÇÕES DE VENDA PUBLICADOS QUANDO FEZ A ENCOMENDA)') && pdfLinhas.includes('\n1. Objeto\n')
+    && pdf.includes('Como se faz a encomenda • Escolhe os artigos. • Carrega em «Pagar agora».')
+    && pdf.includes('modelo de formulário (https://armazemdospneus.pt/legal/livre-resolucao.html) & o seu uso é facultativo.'), pdf);
+  ok('nada dos marcadores, do SVG nem do texto só para leitores de ecrã', !/<!--|ap:atualizacao|abre numa nova janela|<path/.test(text + pdf) && !/ap:atualizacao|abre numa nova janela/.test(html));
 
   // O botão «Ver a minha encomenda» leva o session_id (sem ele, a página dizia que não conseguia confirmar).
   ok('o botão leva o session_id da encomenda', html.includes(`${SITE}/obrigado.html?session_id=${R.e.sessao}`) && !html.includes(`href="${SITE}/obrigado.html"`));
@@ -158,7 +197,7 @@ export async function correr({ ok }) {
   const F = await conduzir({ termos: () => new Response('erro', { status: 500 }) });
   ok('Termos em 500 no checkout: a venda segue (200), sem hash e sem escrita a mais',
     F.checkout.status === 200 && !Object.hasOwn(F.encomenda, 'condicoes_gerais') && F.escritasDoCheckout.length === 2, F.checkout);
-  ok('   o email sai na mesma, com a ligação para os Termos', F.confirmacao && F.confirmacao.text.includes(`  As condições gerais em vigor estão em ${SITE}/legal/termos.html`));
+  ok('   o email sai na mesma, com a ligação para os Termos no PDF', F.confirmacao && semQuebras(pdfDoEmail(F.confirmacao)).includes(`As condições gerais em vigor estão em ${SITE}/legal/termos.html (pode guardá-las e imprimi-las).`));
   ok('   e fica registado', F.registo.some((l) => l.includes('condições gerais: os Termos não se leram no checkout')));
   const G = await conduzir({ termos: () => { throw new TypeError('fetch failed'); } });
   ok('Termos sem rede no checkout: a venda segue', G.checkout.status === 200 && !Object.hasOwn(G.encomenda, 'condicoes_gerais'));
@@ -166,7 +205,9 @@ export async function correr({ ok }) {
   // comoAntes() sabe dizer «diferente» (memória afirmacao-vazia-nao-prova).
   const mexido = [{ ...R.confirmacao, text: R.confirmacao.text.replace('TOTAL PAGO', 'TOTAL') }];
   ok('comoAntes() não apaga uma mudança fora das peças do grupo 1', comoAntes(mexido)[0].text !== comoAntes([R.confirmacao])[0].text);
-  ok('comoAntes() tira os anexos inteiros (texto e html)', !/ANEXO 1|Anexo 1/.test(comoAntes([R.confirmacao])[0].text + comoAntes([R.confirmacao])[0].html));
+  const cortada = comoAntes([R.confirmacao])[0];
+  ok('comoAntes() corta a confirmação depois da entrega e tira o PDF (é a parte que ficou igual à de antes)',
+    !/Em anexo vão|Vendido por|ANEXO 1|Anexo 1/.test(cortada.text + cortada.html) && !('attachments' in cortada) && /Prazo máximo de entrega/.test(cortada.text));
 
   // Os Termos do repositório lêem-se inteiros.
   const blocos = blocosDosTermos(TERMOS_DO_REPOSITORIO(), `${SITE}/legal/`);

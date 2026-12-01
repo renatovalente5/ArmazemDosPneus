@@ -24,7 +24,7 @@ import worker from '../src/index.js';
 import { CACHE_DADOS } from '../src/pricing.js';
 import { normalizarTermos, termosDeRecurso, termosDaEncomenda, nifValido, moradaLinha, contactoLinha } from '../src/termos.js';
 import { esc } from '../src/email-html.js';
-import { kvFalso, redeFalsa, palco, eventos, workerDeAntes, semAcaso, varsDoToml } from './palco.mjs';
+import { kvFalso, redeFalsa, palco, eventos, workerDeAntes, semAcaso, varsDoToml, pdfDoEmail, semQuebras } from './palco.mjs';
 import { ENV_HOJE, PRODUTOS, SETTINGS_HOJE, SITE_A2, EMPRESA_A2, PEDIDOS, nifCom } from './dados.mjs';
 /* O grupo 1 da auditoria legal (22 out 2026) acrescentou peças legais aos
    emails de propósito; comoAntes() tira-as (só elas) para a comparação com o
@@ -223,7 +223,7 @@ export async function correr({ ok }) {
       ok(`${cen.nome}: ${cen.emails ? `o de antes mandou ${cen.emails} email(s) — há o que comparar` : 'o de antes não mandou emails, como devia'}`, A.emails.length === cen.emails, A.emails.length);
       eq(`${cen.nome}: resposta do /checkout`, semAcaso(N.checkout), semAcaso(A.checkout));
       eq(`${cen.nome}: página da Stripe`, semAcaso(N.stripe), semAcaso(A.stripe));
-      eq(`${cen.nome}: emails (assunto, texto, html, reply_to)`, semAcaso(comoAntes(N.emails)), semAcaso(A.emails));
+      eq(`${cen.nome}: emails (assunto, texto, html, reply_to)`, semAcaso(comoAntes(N.emails)), semAcaso(comoAntes(A.emails)));
       eq(`${cen.nome}: respostas aos webhooks`, semAcaso(N.webhooks), semAcaso(A.webhooks));
       /* As escritas no KV mudaram de propósito depois do W-dados (achados
          L4-07/L7-04, a quota de 1 000 escritas/dia da conta): o /checkout grava
@@ -246,7 +246,7 @@ export async function correr({ ok }) {
       if (cen.emails) {
         const X = await correrCenario(MISTO, cen);
         ok(`${cen.nome}: encomenda criada antes do deploy não tem retrato`, X.encomenda && !Object.hasOwn(X.encomenda, 'termos'));
-        eq(`${cen.nome}: paga depois do deploy, o Worker novo manda os emails de antes`, semAcaso(comoAntes(X.emails)), semAcaso(A.emails));
+        eq(`${cen.nome}: paga depois do deploy, o Worker novo manda os emails de antes`, semAcaso(comoAntes(X.emails)), semAcaso(comoAntes(A.emails)));
       }
     }
 
@@ -287,7 +287,7 @@ export async function correr({ ok }) {
       if (cen.soNoNovo) continue;
       const N = await correrCenario(NOVO, cen, { site: SITE_A2, empresa: EMPRESA_A2 });
       eq(`A2 publicado com os valores de hoje — ${cen.nome}: tudo igual`,
-        semAcaso([N.checkout, N.stripe, comoAntes(N.emails)]), semAcaso([base[chave].checkout, base[chave].stripe, base[chave].emails]));
+        semAcaso([N.checkout, N.stripe, comoAntes(N.emails)]), semAcaso([base[chave].checkout, base[chave].stripe, comoAntes(base[chave].emails)]));
     }
 
     // E a comparação sabe dizer «diferente» (memória afirmacao-vazia-nao-prova).
@@ -365,26 +365,23 @@ export async function correr({ ok }) {
     ok('email, texto: prazo máximo de 20 dias', blocoTexto(txt, 'ENTREGA').includes('  Prazo máximo de entrega: 20 dias a contar de hoje.'));
     ok('email, html: prazo máximo de 20 dias', html.includes('Prazo máximo de entrega: <strong>20 dias</strong> a contar de hoje.'));
     ok('email: o prazo antigo (30) já não aparece', !/Prazo máximo de entrega: (<strong>)?30 dias/.test(txt + html));
+    // Desde 1 dez 2026 o texto legal vai no PDF anexo (mail.js, confirmacaoCliente).
+    const pdf = semQuebras(pdfDoEmail(c));
     // Devolução.
-    const livre = blocoTexto(txt, 'DIREITO DE LIVRE RESOLUÇÃO');
-    ok('email, texto: a devolução é paga pelo cliente, 12,50 €',
-      livre.includes('  Em caso de devolução, os custos de envio de retorno são suportados') && livre.includes('  por si, no valor de 12,50 €.'));
-    ok('email, html: a devolução é paga pelo cliente, 12,50 €',
-      paragrafoHtml(html, 'Direito de livre resolução').includes('<strong>os custos de envio de retorno são suportados por si, no valor de 12,50 €</strong>.'));
-    ok('email: já não diz que a loja paga a devolução', !/suportados pela loja/.test(txt + html));
-    // Vendedor.
-    eq('email, texto: o bloco VENDEDOR', blocoTexto(txt, 'VENDEDOR'), [
-      '  Rodas & Filhos, Unipessoal, Lda. ("Casa Rodas")',
-      `  NIF ${NIF_NOVO} · ${MORADA_NOVA}`,
-      '  912 345 678 (Chamada para a rede móvel nacional) · geral@rodas-ensaio.pt',
-    ]);
-    eq('email, html: o parágrafo Vendedor (com o & escapado)', paragrafoHtml(html, 'Vendedor'),
-      `<strong>Rodas &amp; Filhos, Unipessoal, Lda.</strong> ("Casa Rodas")<br>NIF ${NIF_NOVO} · ${esc(MORADA_NOVA)}<br>912 345 678 (Chamada para a rede móvel nacional) · geral@rodas-ensaio.pt`);
+    ok('PDF: a devolução é paga pelo cliente, 12,50 €',
+      pdf.includes('Em caso de devolução, os custos de envio de retorno são suportados por si, no valor de 12,50 €.'));
+    ok('email e PDF: já não dizem que a loja paga a devolução', !/suportados pela loja/.test(pdf + txt + html));
+    // Vendedor: no PDF, e o «Vendido por» no corpo.
+    ok('PDF: o vendedor do painel', pdf.includes(semQuebras([
+      'Rodas & Filhos, Unipessoal, Lda. ("Casa Rodas")',
+      `NIF ${NIF_NOVO} · ${MORADA_NOVA}`,
+      '912 345 678 (Chamada para a rede móvel nacional) · geral@rodas-ensaio.pt',
+    ].join(' '))), pdf);
+    eq('email, texto: «Vendido por» com a denominação, o nome e o NIF do painel', txt.split('\n').find((l) => l.startsWith('Vendido por')),
+      `Vendido por Rodas & Filhos, Unipessoal, Lda. («Casa Rodas»), NIF ${NIF_NOVO}.`);
+    ok('email, html: o mesmo «Vendido por» (com o & escapado)', html.includes(`Vendido por Rodas &amp; Filhos, Unipessoal, Lda. («Casa Rodas»), NIF ${NIF_NOVO}.`));
     // Livro de Reclamações.
-    ok('email, texto: o Livro de Reclamações do painel',
-      blocoTexto(txt, 'RECLAMAÇÕES')[0] === '  Livro de Reclamações eletrónico: https://www.livroreclamacoes.pt/Pedido/Reclamacao');
-    ok('email, html: a ligação do Livro de Reclamações do painel',
-      paragrafoHtml(html, 'Reclamações').startsWith('Livro de Reclamações eletrónico: <a href="https://www.livroreclamacoes.pt/Pedido/Reclamacao" style="color:#8a6d00;text-decoration:underline;">livroreclamacoes.pt</a>.'));
+    ok('PDF: o Livro de Reclamações do painel', pdf.includes('Livro de Reclamações eletrónico: https://www.livroreclamacoes.pt/Pedido/Reclamacao'));
     // Contactos: reply_to e o email do Multibanco.
     eq('email: responder vai para o email do painel', c.reply_to, 'geral@rodas-ensaio.pt');
     const r = referencia(mb);
@@ -414,7 +411,7 @@ export async function correr({ ok }) {
     ];
     const deVolta = (R) => trocarDeVolta(R.emails, pares);
     for (const [nome, R] of [['tabela', ctt], ['loja', loja], ['mb', mb]]) {
-      eq(`${CEN[nome].nome}: com os valores antigos de volta, os emails são os de antes`, semAcaso(comoAntes(deVolta(R))), semAcaso(base[nome].emails));
+      eq(`${CEN[nome].nome}: com os valores antigos de volta, os emails são os de antes`, semAcaso(comoAntes(deVolta(R))), semAcaso(comoAntes(base[nome].emails)));
     }
     eq('levantamento: com a morada antiga de volta, a página da Stripe é a de antes',
       semAcaso(loja.stripe.map((s) => s.split(encodeURIComponent(MORADA_NOVA)).join(encodeURIComponent(MORADA_ANTIGA)))), semAcaso(base.loja.stripe));
@@ -442,13 +439,13 @@ export async function correr({ ok }) {
       if (returns === undefined) delete s.returns; else s.returns = returns;
       const R = await correrCenario(NOVO, CEN.loja, { settings: s });
       eq(`devolução ${nome}: guardado no retrato`, R.encomenda.termos.devolucao.custo_eur, guardado);
-      const t = confirmacao(R).text, h = confirmacao(R).html;
+      const t = semQuebras(pdfDoEmail(confirmacao(R)));
       if (valor) {
-        ok(`devolução ${nome}: texto e html dizem ${valor} pagos pelo cliente`,
-          t.includes(`  por si, no valor de ${valor}.`) && h.includes(`no valor de ${valor}</strong>`) && !/suportados pela loja/.test(t + h));
+        ok(`devolução ${nome}: o PDF diz ${valor} pagos pelo cliente`,
+          t.includes(`suportados por si, no valor de ${valor}.`) && !/suportados pela loja/.test(t));
       } else {
-        ok(`devolução ${nome}: texto e html dizem que a loja paga`,
-          t.includes('  Os custos de devolução dos bens são suportados pela loja.') && h.includes('<strong>os custos de devolução dos bens são suportados pela loja</strong>') && !/por si, no valor/.test(t + h));
+        ok(`devolução ${nome}: o PDF diz que a loja paga`,
+          t.includes('Os custos de devolução dos bens são suportados pela loja.') && !/por si, no valor/.test(t));
       }
     }
   }
@@ -502,7 +499,7 @@ export async function correr({ ok }) {
     // que se lhe prometeu foi o de antes, não o de agora.
     const A = await correrCenario(ANTIGO, CEN.ctt);
     const X = await correrCenario(MISTO, CEN.ctt, { site, empresa, settings: { ...SETTINGS_HOJE, delivery: settings.delivery, returns: settings.returns } });
-    eq('encomenda antiga paga com o site já mudado: os emails de antes, não os valores novos', semAcaso(comoAntes(X.emails)), semAcaso(A.emails));
+    eq('encomenda antiga paga com o site já mudado: os emails de antes, não os valores novos', semAcaso(comoAntes(X.emails)), semAcaso(comoAntes(A.emails)));
 
     // Um retrato estragado no KV (à mão, ou por um bug): cada grupo estragado
     // cai para o recurso; nada chega ao email por escapar.
@@ -519,13 +516,14 @@ export async function correr({ ok }) {
     const E = await correrCenario(NOVO, CEN.ctt, { settings, site, empresa, antesDoWebhook: estraga });
     const ce = confirmacao(E);
     eq('retrato estragado: responder vai para o email de recurso', ce.reply_to, 'loja@exemplo.pt');
+    const cePdf = semQuebras(pdfDoEmail(ce));
     ok('retrato estragado: telefone, morada e prazos de recurso; nada de <script> nem de [Clique]',
-      blocoTexto(ce.text, 'VENDEDOR')[2] === '  935 218 857 (Chamada para a rede móvel nacional) · loja@exemplo.pt'
-      && blocoTexto(ce.text, 'VENDEDOR')[1].endsWith('Travessa do Navega, 436 F, 3885-183 Arada, Ovar')
+      cePdf.includes('935 218 857 (Chamada para a rede móvel nacional) · loja@exemplo.pt')
+      && cePdf.includes('Travessa do Navega, 436 F, 3885-183 Arada, Ovar')
       && ce.text.includes('  Prazo máximo de entrega: 30 dias a contar de hoje.')
-      && !/<script|\[Clique/.test(ce.text + ce.html));
-    ok('retrato estragado: os grupos bons continuam (a denominação do checkout)', blocoTexto(ce.text, 'VENDEDOR')[0] === '  Rodas & Filhos, Unipessoal, Lda. ("Casa Rodas")');
-    ok('retrato estragado: o custo em texto cai para «a loja paga»', ce.text.includes('  Os custos de devolução dos bens são suportados pela loja.'));
+      && !/<script|\[Clique/.test(ce.text + ce.html + cePdf), cePdf);
+    ok('retrato estragado: os grupos bons continuam (a denominação do checkout)', cePdf.includes('Rodas & Filhos, Unipessoal, Lda. ("Casa Rodas")'));
+    ok('retrato estragado: o custo em texto cai para «a loja paga»', cePdf.includes('Os custos de devolução dos bens são suportados pela loja.'));
 
     // Normalizar é idempotente (é o que acontece a cada email) — memória
     // normalizar-tem-de-ser-idempotente.
@@ -623,7 +621,7 @@ export async function correr({ ok }) {
         if (/<script|<img src=x|<b>9/i.test(m.html || '')) problemas.push('HTML por escapar');
         if (m.text.split('\n').some((l) => /^\s*(PAGAMENTO ANULADO|Bcc:)/.test(l))) problemas.push('linha injectada no texto');
         if (m.reply_to && !/^[^\s<>,]+@[^\s<>,]+$/.test(m.reply_to)) problemas.push(`reply_to ${JSON.stringify(m.reply_to)}`);
-        if (JSON.stringify(m).length > 60_000) problemas.push('email gigante');
+        if (JSON.stringify({ ...m, attachments: undefined }).length > 60_000) problemas.push('email gigante');
       }
       if (/[[\]<>]/.test(Rr.mensagemStripe) || Rr.mensagemStripe.length > 1200) problemas.push('mensagem da Stripe');
       eq(`${nome}: nada por escapar, nada injectado, nada gigante`, problemas, []);
@@ -631,14 +629,16 @@ export async function correr({ ok }) {
 
     // A denominação com HTML chega ESCAPADA ao html e tal e qual ao texto.
     const Rh = await correrCenario(NOVO, CEN.loja, E({ denominacao: '<img src=x onerror=alert(1)> & Filhos, Lda.', nif: NIF }));
-    ok('denominação com HTML: escapada no html do email',
-      paragrafoHtml(confirmacao(Rh).html, 'Vendedor').startsWith('<strong>&lt;img src=x onerror=alert(1)&gt; &amp; Filhos, Lda.</strong>'));
-    ok('denominação com HTML: tal e qual no texto (o texto não se desenha)',
-      blocoTexto(confirmacao(Rh).text, 'VENDEDOR')[0] === '  <img src=x onerror=alert(1)> & Filhos, Lda. ("Armazém dos Pneus")');
+    ok('denominação com HTML: escapada no html do email («Vendido por»)',
+      confirmacao(Rh).html.includes('Vendido por &lt;img src=x onerror=alert(1)&gt; &amp; Filhos, Lda.') && !confirmacao(Rh).html.includes('<img src=x'));
+    ok('denominação com HTML: tal e qual no texto e no PDF (nenhum dos dois se desenha)',
+      confirmacao(Rh).text.includes('Vendido por <img src=x onerror=alert(1)> & Filhos, Lda. («Armazém dos Pneus»)')
+      && semQuebras(pdfDoEmail(confirmacao(Rh))).includes('<img src=x onerror=alert(1)> & Filhos, Lda. ("Armazém dos Pneus")'));
     // O URL com aspas chega normalizado ao href: não fecha o atributo.
     const Ru = await correrCenario(NOVO, CEN.loja, E({ livro_reclamacoes: 'https://exemplo.pt/"><script>alert(1)</script>' }));
-    ok('Livro de Reclamações com aspas: o href não fecha o atributo',
-      confirmacao(Ru).html.includes('<a href="https://exemplo.pt/%22%3E%3Cscript%3Ealert(1)%3C/script%3E" style=') && !confirmacao(Ru).html.includes('"><script>'));
+    // Desde 1 dez 2026 o Livro de Reclamações vai só no PDF (texto, sem atributos).
+    ok('Livro de Reclamações com aspas: nada chega ao html, e o PDF leva o endereço normalizado',
+      !confirmacao(Ru).html.includes('<script>') && semQuebras(pdfDoEmail(confirmacao(Ru))).includes('Livro de Reclamações eletrónico: https://exemplo.pt/%22%3E%3Cscript%3Ealert(1)%3C/script%3E'));
     // Mil retratos ao acaso (semente fixa): normalizar nunca lança, é
     // idempotente, e nenhuma linha que vai para o email leva caracteres de
     // controlo, separadores de linha ou de direcção.

@@ -147,9 +147,9 @@ try {
     const N2 = await correr(PASTA_WORKER, cen, { site: SITE_A2, empresa: EMPRESA_A2 });
     ok(`${nome}: o de antes mandou ${cen.emails} email(s)`, A.emails.length === cen.emails, A.emails.length);
     eq(`${nome}: sem os ficheiros novos — /checkout, Stripe e emails iguais byte a byte`,
-      semAcaso([N.checkout, N.stripe, comoAntes(N.emails)]), semAcaso([A.checkout, A.stripe, A.emails]));
+      semAcaso([N.checkout, N.stripe, comoAntes(N.emails)]), semAcaso([A.checkout, A.stripe, comoAntes(A.emails)]));
     eq(`${nome}: com a A2 publicada com os valores de hoje — iguais`,
-      semAcaso([N2.checkout, N2.stripe, comoAntes(N2.emails)]), semAcaso([A.checkout, A.stripe, A.emails]));
+      semAcaso([N2.checkout, N2.stripe, comoAntes(N2.emails)]), semAcaso([A.checkout, A.stripe, comoAntes(A.emails)]));
   }
 
   // Valores novos: o retrato e os emails seguem-nos, no runtime verdadeiro.

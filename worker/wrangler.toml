@@ -24,6 +24,13 @@ name = "TRAVAO_CHECKOUT"
 namespace_id = "1101"
 simple = { limit = 5, period = 60 }
 
+# Os emails (src/mail.js): o Email Sending da Cloudflare, só deste remetente.
+# Sem chave nenhuma: a ligação é do Worker. Um From diferente é recusado aqui
+# (E_SENDER_NOT_VERIFIED) antes de sair.
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = ["encomendas@armazemdospneus.pt"]
+
 [vars]
 # Origens autorizadas a chamar /checkout (separadas por vírgula).
 # O renatovalente5.github.io NÃO consta de propósito: com o domínio próprio
@@ -54,12 +61,13 @@ EMPRESA_URL = "https://armazemdospneus.pt/data/empresa.json"
 SUCCESS_URL = "https://armazemdospneus.pt/obrigado.html"
 CANCEL_URL = "https://armazemdospneus.pt/checkout.html?cancelado=1"
 
-# Email. O domínio armazemdospneus.pt está verificado no Resend (DKIM + SPF +
-# MX no subdomínio "send", mais DMARC p=none), na conta do próprio cliente —
-# registada no Gmail da loja, para que os dados dos clientes finais e a
-# reputação de envio fiquem com o negócio a que pertencem.
-# Com o domínio verificado, o Resend entrega a terceiros, o que é o que permite
-# enviar ao CLIENTE a confirmação exigida pelo art. 6.º do DL 24/2014.
+# Email. Desde 1 dez 2026 os emails saem pelo Email Sending da Cloudflare (a
+# ligação EMAIL, em [[send_email]] mais abaixo): o domínio está ligado na conta,
+# com os registos em cf-bounce.armazemdospneus.pt (MX, SPF e a chave DKIM
+# cf-bounce). Com o plano Workers Paid entrega a qualquer endereço, o que é o
+# que permite enviar ao CLIENTE a confirmação exigida pelo art. 6.º do
+# DL 24/2014. O Resend (conta do próprio cliente, registos em send.* e
+# resend._domainkey) fica de RESERVA: só se a Cloudflare falhar (src/mail.js).
 MAIL_FROM = "Armazém dos Pneus <encomendas@armazemdospneus.pt>"
 
 # MAIL_TO — destinatário do aviso INTERNO de encomenda paga (com o NIF, para
@@ -96,6 +104,6 @@ REQUIRE_TOS_CONSENT = "false"
 # SEGREDOS — NUNCA aqui. Definir com:
 #   npx wrangler secret put STRIPE_RESTRICTED_KEY   # rk_live_… (não sk_live)
 #   npx wrangler secret put STRIPE_WEBHOOK_SECRET   # whsec_…
-#   npx wrangler secret put RESEND_API_KEY          # re_…
+#   npx wrangler secret put RESEND_API_KEY          # re_… (reserva do email)
 # Em local, os mesmos nomes com valores de TESTE vão para .dev.vars (gitignored).
 # ---------------------------------------------------------------------------
