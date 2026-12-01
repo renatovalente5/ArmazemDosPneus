@@ -24,7 +24,7 @@ import worker from '../src/index.js';
 import { CACHE_DADOS } from '../src/pricing.js';
 import { normalizarTermos, termosDeRecurso, termosDaEncomenda, nifValido, moradaLinha, contactoLinha } from '../src/termos.js';
 import { esc } from '../src/email-html.js';
-import { kvFalso, redeFalsa, palco, eventos, workerDeAntes, semAcaso, varsDoToml, pdfDoEmail, semQuebras } from './palco.mjs';
+import { kvFalso, redeFalsa, palco, eventos, workerDeAntes, semAcaso, varsDoToml } from './palco.mjs';
 import { ENV_HOJE, PRODUTOS, SETTINGS_HOJE, SITE_A2, EMPRESA_A2, PEDIDOS, nifCom } from './dados.mjs';
 /* O grupo 1 da auditoria legal (22 out 2026) acrescentou peças legais aos
    emails de propósito; comoAntes() tira-as (só elas) para a comparação com o
@@ -365,23 +365,17 @@ export async function correr({ ok }) {
     ok('email, texto: prazo máximo de 20 dias', blocoTexto(txt, 'ENTREGA').includes('  Prazo máximo de entrega: 20 dias a contar de hoje.'));
     ok('email, html: prazo máximo de 20 dias', html.includes('Prazo máximo de entrega: <strong>20 dias</strong> a contar de hoje.'));
     ok('email: o prazo antigo (30) já não aparece', !/Prazo máximo de entrega: (<strong>)?30 dias/.test(txt + html));
-    // Desde 1 dez 2026 o texto legal vai no PDF anexo (mail.js, confirmacaoCliente).
-    const pdf = semQuebras(pdfDoEmail(c));
-    // Devolução.
-    ok('PDF: a devolução é paga pelo cliente, 12,50 €',
-      pdf.includes('Em caso de devolução, os custos de envio de retorno são suportados por si, no valor de 12,50 €.'));
-    ok('email e PDF: já não dizem que a loja paga a devolução', !/suportados pela loja/.test(pdf + txt + html));
-    // Vendedor: no PDF, e o «Vendido por» no corpo.
-    ok('PDF: o vendedor do painel', pdf.includes(semQuebras([
-      'Rodas & Filhos, Unipessoal, Lda. ("Casa Rodas")',
-      `NIF ${NIF_NOVO} · ${MORADA_NOVA}`,
-      '912 345 678 (Chamada para a rede móvel nacional) · geral@rodas-ensaio.pt',
-    ].join(' '))), pdf);
+    // Vendedor: o «Vendido por» no corpo.
     eq('email, texto: «Vendido por» com a denominação, o nome e o NIF do painel', txt.split('\n').find((l) => l.startsWith('Vendido por')),
       `Vendido por Rodas & Filhos, Unipessoal, Lda. («Casa Rodas»), NIF ${NIF_NOVO}.`);
     ok('email, html: o mesmo «Vendido por» (com o & escapado)', html.includes(`Vendido por Rodas &amp; Filhos, Unipessoal, Lda. («Casa Rodas»), NIF ${NIF_NOVO}.`));
-    // Livro de Reclamações.
-    ok('PDF: o Livro de Reclamações do painel', pdf.includes('Livro de Reclamações eletrónico: https://www.livroreclamacoes.pt/Pedido/Reclamacao'));
+    /* A devolução, a morada, o telefone e o Livro de Reclamações: desde 1 dez
+       2026 (à noite) a confirmação não leva PDF, e estes ficam nos Termos, pela
+       ligação (o modelo que o Renato escolheu). Seguem o painel na página da
+       Stripe e no email do Multibanco (acima e abaixo), e no retrato. */
+    ok('email: a devolução, a morada, o telefone e o Livro do painel ficam nos Termos (não vão na confirmação)',
+      ![/devolu/i, MORADA_NOVA, '912 345 678', 'livroreclamacoes'].some((x) => (x instanceof RegExp ? x.test(txt + html) : (txt + html).includes(x)))
+      && txt.includes(`estão nos Termos e condições: ${ENV_HOJE.SITE_URL}/legal/termos.html\n`) && !('attachments' in c));
     // Contactos: reply_to e o email do Multibanco.
     eq('email: responder vai para o email do painel', c.reply_to, 'geral@rodas-ensaio.pt');
     const r = referencia(mb);
@@ -420,33 +414,26 @@ export async function correr({ ok }) {
     // A regra é a do checkout (assets/js/checkout.js): só um número > 0 põe o
     // cliente a pagar.
     const DEVOLUCAO = [
-      ['null (a loja paga)', { return_cost_eur: null, note: '' }, null, null],
-      ['chave apagada (o Pages CMS apaga as vazias)', { note: '' }, null, null],
-      ['returns inteiro ausente', undefined, null, null],
-      ['0 dito (a loja paga)', { return_cost_eur: 0 }, 0, null],
-      ['12.5', { return_cost_eur: 12.5 }, 12.5, '12,50 €'],
-      ['7.999 arredonda ao cêntimo', { return_cost_eur: 7.999 }, 8, '8,00 €'],
-      ['1000 (o tecto)', { return_cost_eur: 1000 }, 1000, '1000,00 €'],
-      ['1000.01 (acima do tecto)', { return_cost_eur: 1000.01 }, null, null],
-      ['"12.5" em texto', { return_cost_eur: '12.5' }, null, null],
-      ['negativo', { return_cost_eur: -3 }, null, null],
-      ['true', { return_cost_eur: true }, null, null],
-      ['um objecto', { return_cost_eur: {} }, null, null],
-      ['1e21', { return_cost_eur: 1e21 }, null, null],
+      ['null (a loja paga)', { return_cost_eur: null, note: '' }, null],
+      ['chave apagada (o Pages CMS apaga as vazias)', { note: '' }, null],
+      ['returns inteiro ausente', undefined, null],
+      ['0 dito (a loja paga)', { return_cost_eur: 0 }, 0],
+      ['12.5', { return_cost_eur: 12.5 }, 12.5],
+      ['7.999 arredonda ao cêntimo', { return_cost_eur: 7.999 }, 8],
+      ['1000 (o tecto)', { return_cost_eur: 1000 }, 1000],
+      ['1000.01 (acima do tecto)', { return_cost_eur: 1000.01 }, null],
+      ['"12.5" em texto', { return_cost_eur: '12.5' }, null],
+      ['negativo', { return_cost_eur: -3 }, null],
+      ['true', { return_cost_eur: true }, null],
+      ['um objecto', { return_cost_eur: {} }, null],
+      ['1e21', { return_cost_eur: 1e21 }, null],
     ];
-    for (const [nome, returns, guardado, valor] of DEVOLUCAO) {
+    for (const [nome, returns, guardado] of DEVOLUCAO) {
       const s = clone(SETTINGS_HOJE);
       if (returns === undefined) delete s.returns; else s.returns = returns;
       const R = await correrCenario(NOVO, CEN.loja, { settings: s });
       eq(`devolução ${nome}: guardado no retrato`, R.encomenda.termos.devolucao.custo_eur, guardado);
-      const t = semQuebras(pdfDoEmail(confirmacao(R)));
-      if (valor) {
-        ok(`devolução ${nome}: o PDF diz ${valor} pagos pelo cliente`,
-          t.includes(`suportados por si, no valor de ${valor}.`) && !/suportados pela loja/.test(t));
-      } else {
-        ok(`devolução ${nome}: o PDF diz que a loja paga`,
-          t.includes('Os custos de devolução dos bens são suportados pela loja.') && !/por si, no valor/.test(t));
-      }
+      // A confirmação já não a escreve desde 1 dez 2026 (está nos Termos, pela ligação): o retrato é o que fica.
     }
   }
 
@@ -516,14 +503,17 @@ export async function correr({ ok }) {
     const E = await correrCenario(NOVO, CEN.ctt, { settings, site, empresa, antesDoWebhook: estraga });
     const ce = confirmacao(E);
     eq('retrato estragado: responder vai para o email de recurso', ce.reply_to, 'loja@exemplo.pt');
-    const cePdf = semQuebras(pdfDoEmail(ce));
-    ok('retrato estragado: telefone, morada e prazos de recurso; nada de <script> nem de [Clique]',
-      cePdf.includes('935 218 857 (Chamada para a rede móvel nacional) · loja@exemplo.pt')
-      && cePdf.includes('Travessa do Navega, 436 F, 3885-183 Arada, Ovar')
-      && ce.text.includes('  Prazo máximo de entrega: 30 dias a contar de hoje.')
-      && !/<script|\[Clique/.test(ce.text + ce.html + cePdf), cePdf);
-    ok('retrato estragado: os grupos bons continuam (a denominação do checkout)', cePdf.includes('Rodas & Filhos, Unipessoal, Lda. ("Casa Rodas")'));
-    ok('retrato estragado: o custo em texto cai para «a loja paga»', cePdf.includes('Os custos de devolução dos bens são suportados pela loja.'));
+    /* Desde 1 dez 2026 (à noite) a confirmação não leva o telefone, a morada
+       nem a devolução (estão nos Termos): prova-se no prazo, que vai no corpo,
+       e no retrato que os emails leem (termosDaEncomenda). */
+    const lido = termosDaEncomenda(E.encomenda, ENV_HOJE);
+    ok('retrato estragado: o prazo de recurso no email, e o telefone e a morada de recurso no retrato que os emails leem; nada de <script> nem de [Clique]',
+      ce.text.includes('  Prazo máximo de entrega: 30 dias a contar de hoje.')
+      && lido.contactos.telefone === '935 218 857' && moradaLinha(lido) === 'Travessa do Navega, 436 F, 3885-183 Arada, Ovar'
+      && !/<script|\[Clique/.test(ce.text + ce.html), lido);
+    ok('retrato estragado: os grupos bons continuam (a denominação do checkout, no «Vendido por»)',
+      ce.text.includes(`\nVendido por Rodas & Filhos, Unipessoal, Lda. («Casa Rodas»), NIF ${NIF}.\n`));
+    ok('retrato estragado: o custo em texto cai para «a loja paga» (no retrato que os emails leem)', lido.devolucao.custo_eur === null);
 
     // Normalizar é idempotente (é o que acontece a cada email) — memória
     // normalizar-tem-de-ser-idempotente.
@@ -621,7 +611,7 @@ export async function correr({ ok }) {
         if (/<script|<img src=x|<b>9/i.test(m.html || '')) problemas.push('HTML por escapar');
         if (m.text.split('\n').some((l) => /^\s*(PAGAMENTO ANULADO|Bcc:)/.test(l))) problemas.push('linha injectada no texto');
         if (m.reply_to && !/^[^\s<>,]+@[^\s<>,]+$/.test(m.reply_to)) problemas.push(`reply_to ${JSON.stringify(m.reply_to)}`);
-        if (JSON.stringify({ ...m, attachments: undefined }).length > 60_000) problemas.push('email gigante');
+        if (JSON.stringify(m).length > 60_000) problemas.push('email gigante');
       }
       if (/[[\]<>]/.test(Rr.mensagemStripe) || Rr.mensagemStripe.length > 1200) problemas.push('mensagem da Stripe');
       eq(`${nome}: nada por escapar, nada injectado, nada gigante`, problemas, []);
@@ -631,14 +621,12 @@ export async function correr({ ok }) {
     const Rh = await correrCenario(NOVO, CEN.loja, E({ denominacao: '<img src=x onerror=alert(1)> & Filhos, Lda.', nif: NIF }));
     ok('denominação com HTML: escapada no html do email («Vendido por»)',
       confirmacao(Rh).html.includes('Vendido por &lt;img src=x onerror=alert(1)&gt; &amp; Filhos, Lda.') && !confirmacao(Rh).html.includes('<img src=x'));
-    ok('denominação com HTML: tal e qual no texto e no PDF (nenhum dos dois se desenha)',
-      confirmacao(Rh).text.includes('Vendido por <img src=x onerror=alert(1)> & Filhos, Lda. («Armazém dos Pneus»)')
-      && semQuebras(pdfDoEmail(confirmacao(Rh))).includes('<img src=x onerror=alert(1)> & Filhos, Lda. ("Armazém dos Pneus")'));
-    // O URL com aspas chega normalizado ao href: não fecha o atributo.
+    ok('denominação com HTML: tal e qual no texto (o texto não se desenha)',
+      confirmacao(Rh).text.includes('Vendido por <img src=x onerror=alert(1)> & Filhos, Lda. («Armazém dos Pneus»)'));
+    // O URL com aspas: normalizado no retrato (acima, nos CASOS); o email já não o leva desde 1 dez 2026 (o Livro está nos Termos).
     const Ru = await correrCenario(NOVO, CEN.loja, E({ livro_reclamacoes: 'https://exemplo.pt/"><script>alert(1)</script>' }));
-    // Desde 1 dez 2026 o Livro de Reclamações vai só no PDF (texto, sem atributos).
-    ok('Livro de Reclamações com aspas: nada chega ao html, e o PDF leva o endereço normalizado',
-      !confirmacao(Ru).html.includes('<script>') && semQuebras(pdfDoEmail(confirmacao(Ru))).includes('Livro de Reclamações eletrónico: https://exemplo.pt/%22%3E%3Cscript%3Ealert(1)%3C/script%3E'));
+    ok('Livro de Reclamações com aspas: nada chega ao email (nem ao html nem ao texto)',
+      !/<script>|https:\/\/exemplo\.pt\//.test(confirmacao(Ru).html + confirmacao(Ru).text));
     // Mil retratos ao acaso (semente fixa): normalizar nunca lança, é
     // idempotente, e nenhuma linha que vai para o email leva caracteres de
     // controlo, separadores de linha ou de direcção.

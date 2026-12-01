@@ -66,9 +66,14 @@ escritos neste Worker**: o dono muda-os no painel e o Worker lê-os do site, no
 | Ficheiro do site | Campos | Onde aparecem |
 |---|---|---|
 | `data/settings.json` | `delivery.estimate_min_days`, `estimate_max_days`, `max_days` | página da Stripe (envio), confirmação ao cliente |
-| `data/settings.json` | `returns.return_cost_eur` | confirmação ao cliente: número > 0 = o cliente paga esse valor; `null`/ausente/0 = a loja paga (a mesma regra do checkout) |
-| `data/site.json` | `contactos.telefone`, `contactos.email` | confirmação, referência Multibanco, reply-to, mensagem da Madeira/Açores |
-| `data/empresa.json` | `nome`, `denominacao`, `nif`, `morada`, `livro_reclamacoes` | página da Stripe (levantamento), confirmação ao cliente |
+| `data/settings.json` | `returns.return_cost_eur` | o 409 do `/checkout` (condições piores): número > 0 = o cliente paga esse valor; `null`/ausente/0 = a loja paga (a mesma regra do checkout) |
+| `data/site.json` | `contactos.telefone`, `contactos.email` | referência Multibanco (telefone), reply-to (email), mensagem da Madeira/Açores |
+| `data/empresa.json` | `nome`, `denominacao`, `nif`, `morada`, `livro_reclamacoes` | página da Stripe (levantamento: a morada), confirmação ao cliente («Vendido por»: denominação, nome e NIF) |
+
+Desde 1 dez 2026 a confirmação ao cliente não leva PDF nem as condições por
+extenso: diz o prazo para desistir e liga para os Termos do site (as condições,
+a garantia, a devolução e o formulário estão lá). Todos os campos ficam no
+retrato.
 
 **Retrato.** O `/checkout` guarda na encomenda (`order.termos`) o que disse ao
 cliente nesse momento. Os emails que saem depois (webhook — com Multibanco, dias

@@ -1,19 +1,19 @@
 /* =============================================================
    ARMAZÉM DOS PNEUS — as condições gerais da encomenda
    -------------------------------------------------------------
-   O email de confirmação leva no corpo os Termos e Condições de Venda (DL
-   7/2004, art. 31.º: termos que o cliente possa guardar e reproduzir; DL
-   24/2014, art. 6.º: a confirmação em suporte duradouro). Os Termos que valem
-   são os que estavam publicados quando o cliente carregou em «Pagar agora» —
-   não os de quando o email sai (com Multibanco, até 7 dias depois).
+   Os Termos e Condições de Venda que valem para uma encomenda são os que
+   estavam publicados quando o cliente carregou em «Pagar agora» — não os de
+   quando o email sai (com Multibanco, até 7 dias depois), nem os de hoje.
 
    Por isso lêem-se NO CHECKOUT, ao mesmo tempo que o catálogo e com a mesma
    cache de 60 s, e guardam-se no KV uma vez por versão (termos:<hash>, o
-   texto já em blocos); a encomenda guarda só o hash (condicoes_gerais). O
-   webhook não volta a ler o site: lê o KV.
+   texto já em blocos); a encomenda guarda só o hash (condicoes_gerais). É a
+   prova do que o cliente aceitou. Até 1 dez 2026 o email de confirmação
+   levava-os (no corpo, e depois num PDF); desde então liga para os Termos
+   publicados e não lê o KV (mail.js, confirmacaoCliente).
 
    Nada disto pára uma venda: se a página não responder, ou o KV falhar, a
-   encomenda segue sem o hash e o email leva a ligação para os Termos.
+   encomenda segue sem o hash.
    ============================================================= */
 
 import { CACHE_DADOS } from './pricing.js';
@@ -118,24 +118,6 @@ export async function guardarCondicoes(env, c) {
     return c.hash;
   } catch (e) {
     console.error('condições gerais: não se gravaram no KV (o email leva só a ligação):', e && e.message);
-    return null;
-  }
-}
-
-/* ---------- no email ---------- */
-
-const eBloco = (b) => b && typeof b === 'object' && ['titulo', 'paragrafo', 'item'].includes(b.tipo) && typeof b.texto === 'string';
-
-/** Os blocos dos Termos desta encomenda, ou null (encomenda antiga, KV sem eles, valor estragado). */
-export async function condicoesDaEncomenda(env, order) {
-  const hash = order && order.condicoes_gerais;
-  if (typeof hash !== 'string' || !/^[0-9a-f]{32}$/.test(hash)) return null;
-  try {
-    const v = JSON.parse(await env.ORDERS.get(chaveDasCondicoes(hash)) || 'null');
-    const blocos = v && Array.isArray(v.blocos) ? v.blocos.filter(eBloco) : [];
-    return blocos.length ? blocos : null;
-  } catch (e) {
-    console.error('condições gerais: não se leram do KV:', hash, e && e.message);
     return null;
   }
 }

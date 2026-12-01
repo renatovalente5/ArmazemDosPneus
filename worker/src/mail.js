@@ -5,11 +5,13 @@
      1. avisoLoja        — ao dono, com TUDO o que ele precisa para emitir a
                            fatura certificada no mesmo dia (inclui o NIF, que
                            deliberadamente nunca é enviado para a Stripe).
-     2. confirmacaoCliente — exigido pelo art. 6.º do DL 24/2014 ("suporte
-                           duradouro") e pelo art. 29.º do DL 7/2004 (aviso de
-                           receção). O recibo automático da Stripe NÃO cumpre
-                           isto: não tem prazo de entrega, direito de livre
-                           resolução, formulário, nem identificação do vendedor.
+     2. confirmacaoCliente — a confirmação da encomenda (DL 24/2014, art. 6.º;
+                           DL 7/2004, art. 29.º): os artigos, a entrega e o
+                           prazo, o prazo para desistir com a ligação para os
+                           Termos (as condições, a garantia e o formulário) e
+                           quem vende. Desde 1 dez 2026 só com ligações, sem
+                           PDF (ver a nota da função). O recibo automático da
+                           Stripe não tem nada disto.
      3. referenciaMultibanco — entidade/referência por email, para o cliente
                            não depender de ter deixado o separador aberto.
 
@@ -31,14 +33,13 @@
    ============================================================= */
 
 import { documento, tabelaArtigos, caixaMultibanco, botao, separador, bloco, h2, p, link, aviso, ficha, esc } from './email-html.js';
-import { termosDaEncomenda, moradaLinha, custoDevolucaoCentimos } from './termos.js';
-/* As peças legais comuns aos sites do Renato (cópia em worker/legal-comum,
-   instalada pelo _ferramentas/legal-comum/instalar.mjs; não se edita à mão):
-   a garantia, a retoma, o formulário de livre resolução, os centros RAL e a
-   nota do custo da chamada. Os textos são os mesmos dos Termos do site. */
-import { GARANTIA_BENS, GARANTIA_USADOS_18, AVISO_RETOMA, formularioLivreResolucao, FORMULARIO_LIVRE_RESOLUCAO, ralTexto, notaChamada } from '../legal-comum/index.mjs';
-import { condicoesDaEncomenda } from './condicoes.js';
-import { novoPdf } from './pdf.js';
+import { termosDaEncomenda } from './termos.js';
+/* A nota do custo da chamada, da biblioteca legal comum aos sites do Renato
+   (cópia em worker/legal-comum, instalada pelo _ferramentas/legal-comum/
+   instalar.mjs; não se edita à mão). As outras peças dela (a garantia, a
+   retoma, o formulário, os centros RAL) estão nos Termos do site, para onde a
+   confirmação liga. */
+import { notaChamada } from '../legal-comum/index.mjs';
 
 const RESEND = 'https://api.resend.com/emails';
 
@@ -63,15 +64,6 @@ export function telefoneComNota(numero) {
   try { nota = notaChamada(n, { frase: 'com-a' }); } catch { nota = null; }
   return nota ? `${n} (${nota})` : n;
 }
-const contactoComNota = (t) => [telefoneComNota(t.contactos.telefone), t.contactos.email].filter(Boolean).join(' · ');
-
-/* A RETOMA GRATUITA DO USADO (DL 152-D/2017, art. 13.º): os tipos que estão na
-   encomenda (o pricing.js marca as linhas de pneus novos e de baterias). Uma
-   encomenda antiga, sem a marca, fica sem o aviso. */
-export function tiposDeRetoma(order) {
-  const tem = new Set((order.lines || []).map((l) => l && l.retoma).filter(Boolean));
-  return ['pneus', 'baterias'].filter((x) => tem.has(x));
-}
 
 /* O BOTÃO «VER A MINHA ENCOMENDA»: a obrigado.html só sabe que encomenda é com
    o ?session_id= (sem ele, dizia «Não conseguimos confirmar a encomenda»). A
@@ -82,20 +74,6 @@ export function ligacaoDaEncomenda(site, order) {
     ? `${site}/obrigado.html?session_id=${encodeURIComponent(sid)}`
     : null;
 }
-
-/* O FORMULÁRIO DE LIVRE RESOLUÇÃO (DL 24/2014, Anexo, Parte B), já com o
-   vendedor preenchido, para ir no PDF da confirmação e não só como ligação. */
-function formularioDoVendedor(t) {
-  try {
-    return formularioLivreResolucao({ nome: `${t.empresa.denominacao} («${t.empresa.nome}»)`, morada: moradaLinha(t), email: t.contactos.email });
-  } catch {
-    return FORMULARIO_LIVRE_RESOLUCAO;
-  }
-}
-
-/* OS CENTROS DE ARBITRAGEM (Lei 144/2015, art. 18.º): os de competência
-   genérica, como nos Termos do site. */
-const RAL = () => ralTexto({ ambito: 'nacional' });
 
 /* MAIL_TO é para onde vai o aviso INTERNO de encomenda paga.
    O email PÚBLICO da loja (contactos.email do site.json, que o dono muda no
@@ -114,19 +92,11 @@ export function remetente(mailFrom) {
   return s;
 }
 
-/* Os bytes de um anexo em base64 (só o Resend o pede assim), aos bocados: um
-   PDF com os Termos inteiros rebentava a pilha de argumentos de uma vez. */
-function base64(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(s);
-}
-
-/* `anexos`: [{ nome, tipo, bytes }] — o PDF das condições, na confirmação. Na
-   ligação da Cloudflare vão em BYTES e como «attachment»: provado num envio a
-   sério (1 dez 2026) que uma string base64 chega estragada e que o «inline»
-   chega vazio. */
-async function send(env, { to, subject, text, html, replyTo, anexos = [] }) {
+/* Sem anexos: a confirmação deixou o PDF a 1 dez 2026 (só ligações). Se um
+   dia voltarem, na ligação da Cloudflare vão em BYTES e como «attachment»:
+   provado num envio a sério (1 dez 2026) que uma string base64 chega estragada
+   e que o «inline» chega vazio. */
+async function send(env, { to, subject, text, html, replyTo }) {
   // 1. A Cloudflare. A ligação lança um erro com `code` (E_DAILY_LIMIT_EXCEEDED,
   // E_DELIVERY_FAILED…) quando não aceita o email; aí tenta-se o Resend. Se a
   // Cloudflare falhar DEPOIS de entregar, o cliente recebe dois emails iguais:
@@ -140,7 +110,6 @@ async function send(env, { to, subject, text, html, replyTo, anexos = [] }) {
         text,
         ...(html ? { html } : {}),
         ...(replyTo ? { replyTo } : {}),
-        ...(anexos.length ? { attachments: anexos.map((a) => ({ filename: a.nome, content: a.bytes, type: a.tipo, disposition: 'attachment' })) } : {}),
       });
       return { ok: true, via: 'cloudflare' };
     } catch (e) {
@@ -157,10 +126,7 @@ async function send(env, { to, subject, text, html, replyTo, anexos = [] }) {
   const res = await fetch(RESEND, {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from: env.MAIL_FROM, to: [to], subject, text, html: html || undefined, reply_to: replyTo || undefined,
-      ...(anexos.length ? { attachments: anexos.map((a) => ({ filename: a.nome, content: base64(a.bytes), content_type: a.tipo })) } : {}),
-    }),
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text, html: html || undefined, reply_to: replyTo || undefined }),
   });
   if (!res.ok) {
     // Não relançamos: quem decide é o webhook (ver nota no topo).
@@ -182,9 +148,8 @@ function linhas(order) {
 
 /* A garantia acordada dos pneus seminovos (DL 84/2021, art. 12.º), do retrato:
    o que o cliente aceitou na caixa do checkout (garantia.js). Só nas
-   encomendas que os têm; vai no PDF da confirmação. */
-const GARANTIA_ACORDADA = 'Pneus seminovos (bens usados), com a garantia reduzida por acordo que aceitou antes de pagar (art. 12.º do DL 84/2021):';
-/* No aviso ao dono vai também o texto aceite, a versão e a hora do checkout: a
+   encomendas que os têm: na confirmação, uma linha (fechoDaConfirmacao).
+   No aviso ao dono vai também o texto aceite, a versão e a hora do checkout: a
    encomenda só fica no KV 400 dias depois da última escrita (menos do que os 18
    meses da garantia), e este email é a prova que fica. */
 function garantiaDono(order, g) {
@@ -358,17 +323,16 @@ export function avisoLoja(env, order) {
   return send(env, { to: env.MAIL_TO, subject, text, html, replyTo: (order.cliente || {}).email });
 }
 
-/* ---------- 2. Confirmação ao cliente (suporte duradouro) ---------- */
-/* O CORPO SÓ COM A ENCOMENDA (o Renato, 1 dez 2026: «os emails do Armazém dos
-   Pneus estão gigantes e com uma data de informação desnecessária»; o ithos é
-   assim desde 20 out 2026). O que a lei manda entregar em suporte duradouro
-   (DL 24/2014, art. 6.º; DL 7/2004, art. 31.º) vai num PDF anexo, «Condições da
-   sua compra», com as mesmas palavras que antes iam no corpo: a livre resolução
-   (e a renúncia da montagem imediata, se a pediu), a garantia, a retoma, o
-   vendedor, o Livro de Reclamações, os centros de arbitragem, os Termos que
-   estavam publicados no checkout e o formulário.
-   O começo (artigos, entrega e prazo) ficou igual ao de antes, byte a byte: os
-   testes comparam-no com o Worker antigo (grupo1.mjs, comoAntes). */
+/* ---------- 2. Confirmação ao cliente ---------- */
+/* SÓ A ENCOMENDA E AS LIGAÇÕES (o Renato, 1 dez 2026). De manhã o texto legal
+   saiu do corpo para um PDF anexo («os emails do Armazém dos Pneus estão
+   gigantes»); à noite, depois de ver as duas versões e de saber que fica aquém
+   da letra do art. 6.º do DL 24/2014, escolheu a das marcas grandes: sem PDF,
+   «só ligações». O corpo diz a encomenda, o prazo para desistir com a ligação
+   para os Termos (as condições, a garantia e o formulário estão lá), o que o
+   cliente escolheu no checkout e mexe com isso, e quem vende.
+   O começo (artigos, entrega e prazo) é o de sempre, byte a byte: os testes
+   comparam-no com o Worker antigo (grupo1.mjs, comoAntes). */
 export async function confirmacaoCliente(env, order) {
   const c = order.cliente || {};
   if (!c.email) return { skipped: true };
@@ -376,19 +340,11 @@ export async function confirmacaoCliente(env, order) {
   // cobrar. Se divergir, o dono já foi alertado para conferir antes de faturar.
   const pago = order.amount_mismatch ? order.amount_mismatch.cobrado : order.total_cents;
   const t = termosDaEncomenda(order, env);
-  // O custo da devolução segue o que o checkout mostrou (returns.return_cost_eur):
-  // 0 = a loja paga, que era o que este email dizia sempre.
-  const devolucao = custoDevolucaoCentimos(t);
   // O preço da montagem que o checkout mostrou, se o cliente a pediu.
   const montagemCents = c.montagem ? precoMontagemDe(order, env) : 0;
   const site = (env.SITE_URL || 'https://armazemdospneus.pt').replace(/\/+$/, '');
-  const retoma = tiposDeRetoma(order);
-  const formulario = formularioDoVendedor(t);
-  const condicoes = await condicoesDaEncomenda(env, order);
-  const anexo = pdfDaConfirmacao(order, { t, c, devolucao, retoma, formulario, condicoes, site });
-  const direitos = direitosNoCorpo(t, c);
+  const fecho = fechoDaConfirmacao(t, c, site);
   const vendido = `Vendido por ${t.empresa.denominacao} («${t.empresa.nome}»), NIF ${t.empresa.nif}.`;
-  const retomaTexto = retoma.length ? AVISO_RETOMA({ tipos: retoma }) : null;
   const text = [
     `Olá${c.nome ? ' ' + String(c.nome).split(' ')[0] : ''},`,
     '',
@@ -411,10 +367,7 @@ export async function confirmacaoCliente(env, order) {
     order.shipping_quote_later ? '  pode levantar a encomenda na loja sem pagar portes, ou cancelá-la e ser' : null,
     order.shipping_quote_later ? '  reembolsado na totalidade.' : null,
     '',
-    NOTA_DO_ANEXO,
-    direitos,
-    retomaTexto ? '' : null,
-    retomaTexto,
+    ...fecho.texto,
     '',
     vendido,
     '',
@@ -430,7 +383,7 @@ export async function confirmacaoCliente(env, order) {
   // O html diz o mesmo que o texto simples: nenhuma informação vive só num dos dois.
   const html = seguro(() => documento({
     assunto,
-    preheader: `Encomenda ${order.order_id} confirmada — total ${(pago / 100).toFixed(2).replace('.', ',')} €. As condições da compra vão em anexo (PDF).`,
+    preheader: `Encomenda ${order.order_id} confirmada — total ${(pago / 100).toFixed(2).replace('.', ',')} €.`,
     titulo: 'Encomenda confirmada',
     subtitulo: `N.º ${order.order_id} · recebemos o seu pagamento`,
     siteUrl: site,
@@ -452,78 +405,45 @@ export async function confirmacaoCliente(env, order) {
       ligacao ? botao(ligacao, 'Ver a minha encomenda') : '',
       separador(),
       bloco([
-        p(esc(NOTA_DO_ANEXO)),
-        p(esc(direitos)),
-        retomaTexto ? p(esc(retomaTexto)) : '',
+        ...fecho.html.map((h) => p(h)),
         p(esc(vendido)),
         p(`${esc('Qualquer dúvida, responda a este email.')}<br>${esc('Obrigado pela sua preferência.')}`, 'last'),
       ].join(''), '24px 40px 32px 40px'),
     ].join('\n'),
   }), assunto);
 
-  return send(env, { to: c.email, subject: assunto, text, html, replyTo: t.contactos.email, anexos: [anexo] });
+  return send(env, { to: c.email, subject: assunto, text, html, replyTo: t.contactos.email });
 }
 
-const NOTA_DO_ANEXO = 'Em anexo vão as condições da compra, a garantia e o formulário de livre resolução (PDF).';
-
-/* A linha dos direitos no corpo: o prazo e a garantia, sem empurrar ninguém a
-   desistir (o Renato, 22 nov 2026). O resto está no PDF. */
-function direitosNoCorpo(t, c) {
-  const prazo = c.montagem_imediata
-    ? 'Tem 14 dias para desistir dos artigos, a contar do dia em que os recebe; da montagem imediata que pediu, deixa de poder desistir depois de feita.'
-    : 'Tem 14 dias para desistir da compra, a contar do dia em que recebe os artigos.';
-  const garantia = t.garantia_usados
-    ? 'A garantia de cada artigo está no PDF (nos pneus seminovos, a que aceitou antes de pagar).'
-    : 'Os artigos têm 3 anos de garantia.';
-  return `${prazo} ${garantia}`;
-}
-
-/* O PDF «Condições da sua compra»: o texto legal que antes enchia o corpo do
-   email, com as mesmas palavras, por secções. */
-const CINZA = [0.43, 0.39, 0.36];
-function pdfDaConfirmacao(order, { t, c, devolucao, retoma, formulario, condicoes, site }) {
-  const titulo = 'Condições da sua compra';
-  const pdf = novoPdf({ titulo: `${titulo} · ${order.order_id}` });
-  pdf.titulo(titulo).texto(`Encomenda ${order.order_id} · ${t.empresa.nome}`, { cor: CINZA }).filete();
-  pdf.seccao('Direito de livre resolução')
-    .texto(`Tem 14 dias, a contar da data em que recebe os bens, para resolver este contrato. Para o exercer, comunique-nos a sua decisão — por email, telefone, ou usando o formulário em ${site}/legal/livre-resolucao.html (o modelo do formulário vai também no fim deste documento).`)
-    .texto('Reembolsamos em 14 dias, pelo mesmo meio de pagamento, incluindo os portes de entrega standard.')
-    .texto(devolucao
-      ? `Em caso de devolução, os custos de envio de retorno são suportados por si, no valor de ${eur(devolucao)}.`
-      : 'Os custos de devolução dos bens são suportados pela loja.');
-  // Só se ele pediu EXPRESSAMENTE a montagem imediata. Dizer isto a quem
-  // apenas pediu montagem seria afirmar uma renúncia que não existiu.
-  if (c.montagem_imediata) pdf.texto('Nota: pediu expressamente a montagem imediata. Uma vez prestado esse serviço, perde o direito de livre resolução quanto a ele — mantendo-o integralmente quanto aos bens.');
-  pdf.seccao('Garantia').texto(GARANTIA_BENS);
-  if (t.garantia_usados) {
-    pdf.texto(GARANTIA_USADOS_18)
-      .texto([GARANTIA_ACORDADA, ...t.garantia_usados.artigos.map((a) => `${a.nome} — ${a.meses} meses`)].join('\n'));
-  }
-  if (retoma.length) pdf.seccao('Retoma do usado').texto(AVISO_RETOMA({ tipos: retoma }));
-  pdf.seccao('Vendedor').texto([
-    `${t.empresa.denominacao} ("${t.empresa.nome}")`,
-    `NIF ${t.empresa.nif} · ${moradaLinha(t)}`,
-    contactoComNota(t),
-  ].join('\n'));
-  pdf.seccao('Reclamações').texto(`Livro de Reclamações eletrónico: ${t.empresa.livro_reclamacoes}`);
-  pdf.seccao('Resolução alternativa de litígios').texto(RAL(), { tamanho: 9 });
-  pdf.seccao('Termos e privacidade').texto(`Termos e Condições: ${site}/legal/termos.html\nPolítica de Privacidade: ${site}/legal/privacidade.html`);
-  pdf.filete().seccao('Condições gerais (os Termos e Condições de Venda publicados quando fez a encomenda)');
-  condicoesNoPdf(pdf, condicoes, site);
-  pdf.filete().seccao('Formulário de livre resolução').texto(formulario, { tamanho: 9.5 });
-  return { nome: `condicoes-${order.order_id}.pdf`, tipo: 'application/pdf', bytes: pdf.fim() };
-}
-
-/* AS CONDIÇÕES GERAIS no PDF (DL 7/2004, art. 31.º; DL 24/2014, art. 6.º): as
-   que estavam publicadas quando o cliente carregou em «Pagar agora»
-   (condicoes.js guarda-as no checkout). Sem elas (uma encomenda antiga, ou a
-   página não respondeu nesse momento), vai a ligação. */
-function condicoesNoPdf(pdf, blocos, site) {
-  if (!blocos) { pdf.texto(`As condições gerais em vigor estão em ${site}/legal/termos.html (pode guardá-las e imprimi-las).`); return; }
-  for (const b of blocos) {
-    if (b.tipo === 'titulo') pdf.texto(b.texto, { negrito: true, tamanho: 9.5, depois: 3 });
-    else pdf.texto(b.tipo === 'item' ? `• ${b.texto}` : b.texto, { tamanho: 9 });
-  }
+/* O FECHO DA CONFIRMAÇÃO: o prazo para desistir e onde estão as condições —
+   nos Termos, por extenso no texto e em ligação no html —, sem empurrar
+   ninguém a desistir (o Renato, 22 nov 2026). E, só quando se aplica, uma
+   linha para cada escolha do checkout que mexe com isso:
+     · a montagem imediata, pedida EXPRESSAMENTE (DL 24/2014, art. 17.º): dela
+       deixa de poder desistir depois de feita, e dos artigos mantém os 14
+       dias. Dizê-lo a quem só pediu montagem seria afirmar uma renúncia que
+       não existiu;
+     · os pneus seminovos com a garantia reduzida que aceitou (DL 84/2021,
+       art. 12.º; o retrato, garantia.js): os meses de cada um.
+   O texto e o html dizem o mesmo, frase a frase. */
+const DESISTENCIA = 'Tem 14 dias para desistir da compra, a contar do dia em que recebe os artigos. As condições, a garantia e o formulário estão nos';
+const MONTAGEM_IMEDIATA = 'Da montagem imediata que pediu, deixa de poder desistir depois de feita; dos artigos, mantém os 14 dias.';
+const GARANTIA_ACORDADA = 'Pneus seminovos, com a garantia reduzida que aceitou antes de pagar:';
+function fechoDaConfirmacao(t, c, site) {
+  const termos = `${site}/legal/termos.html`;
+  const g = t.garantia_usados;
+  return {
+    texto: [
+      `${DESISTENCIA} Termos e condições: ${termos}`,
+      c.montagem_imediata ? MONTAGEM_IMEDIATA : null,
+      g ? `${GARANTIA_ACORDADA} ${g.artigos.map((a) => `${a.nome} — ${a.meses} meses`).join('; ')}.` : null,
+    ].filter(Boolean),
+    html: [
+      `${esc(DESISTENCIA)} ${link(termos, 'Termos e condições')}.`,
+      c.montagem_imediata ? esc(MONTAGEM_IMEDIATA) : null,
+      g ? `${esc(GARANTIA_ACORDADA)} ${g.artigos.map((a) => `${esc(a.nome)} — <strong>${esc(a.meses)} meses</strong>`).join('; ')}.` : null,
+    ].filter(Boolean),
+  };
 }
 
 /* ---------- 4. Pagamento que chegou depois do reembolso ou da contestação ---------- */

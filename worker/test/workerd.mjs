@@ -168,10 +168,13 @@ try {
   const msg = new URLSearchParams(R.stripe[0]).get('custom_text[submit][message]');
   ok('valores novos: a página da Stripe com 3 a 6 dias úteis', msg.endsWith('Entrega em 3 a 6 dias úteis, para Portugal continental.'), msg);
   const conf = R.emails.find((m) => /confirmada/.test(m.subject));
-  ok('valores novos: prazo, devolução e vendedor no texto',
-    conf.text.includes('  Prazo máximo de entrega: 20 dias a contar de hoje.') && conf.text.includes('  por si, no valor de 12,50 €.')
-    && conf.text.includes(`  NIF ${NIF} · Rua da Estação, 12, 3880-100 Ovar\n  935 218 857 · geral@rodas-ensaio.pt`));
-  ok('valores novos: a denominação com HTML chega escapada ao html', conf.html.includes('<strong>&lt;img src=x onerror=alert(1)&gt; &amp; Filhos, Lda.</strong>') && !conf.html.includes('<img src=x'));
+  // Desde 1 dez 2026 a confirmação leva o prazo e quem vende; a devolução, a morada e o telefone ficam nos Termos (ligação), sem anexos.
+  ok('valores novos: o prazo e quem vende no texto; a devolução e a morada não (estão nos Termos), e sem anexos',
+    conf.text.includes('  Prazo máximo de entrega: 20 dias a contar de hoje.')
+    && conf.text.includes(`\nVendido por <img src=x onerror=alert(1)> & Filhos, Lda. («Casa Rodas»), NIF ${NIF}.\n`)
+    && conf.text.includes('estão nos Termos e condições: https://armazemdospneus.pt/legal/termos.html\n')
+    && !/devolu|Rua da Estação/.test(conf.text + conf.html) && !('attachments' in conf));
+  ok('valores novos: a denominação com HTML chega escapada ao html', conf.html.includes('Vendido por &lt;img src=x onerror=alert(1)&gt; &amp; Filhos, Lda.') && !conf.html.includes('<img src=x'));
   ok('telefone com quebra de linha recusado: vale o de recurso, e nenhuma linha injectada',
     !conf.text.split('\n').some((l) => l.startsWith('PAGAMENTO')) && conf.reply_to === 'geral@rodas-ensaio.pt');
 
@@ -192,7 +195,8 @@ try {
     const conf = com.emails.find((m) => /confirmada/.test(m.subject));
     const dono = com.emails.find((m) => /^\[Loja\]/.test(m.subject));
     ok('   e os emails dizem a garantia do artigo (confirmação em texto e html, e o aviso ao dono)',
-      conf && conf.text.includes(`    ${S.name} — 18 meses`) && conf.html.includes(`${S.name} — <strong>18 meses</strong>`) && dono && dono.text.includes(`  ${S.name} — 18 meses`));
+      conf && conf.text.includes(`\nPneus seminovos, com a garantia reduzida que aceitou antes de pagar: ${S.name} — 18 meses.\n`)
+      && conf.html.includes(`${S.name} — <strong>18 meses</strong>`) && dono && dono.text.includes(`  ${S.name} — 18 meses`));
   }
 
   // A loja em «Brevemente» (shop.mode, 30 nov 2026), no runtime verdadeiro:

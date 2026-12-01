@@ -12,7 +12,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { textoDoPdf } from '../src/pdf.js';
 
 /** Os ficheiros do site, servidos numa porta livre (a que o sistema der). */
 export async function servirPasta(raiz) {
@@ -85,8 +84,8 @@ export function redeFalsa(dados) {
       if (typeof v === 'function') return v();
       return new Response(typeof v === 'string' ? v : JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
     }
-    // Os Termos publicados, que o /checkout lê para o email de confirmação os
-    // levar no corpo (condicoes.js): os de ensaio, ou dados['legal/termos.html'].
+    // Os Termos publicados, que o /checkout lê e guarda na encomenda (condicoes.js,
+    // a prova das condições que o cliente aceitou): os de ensaio, ou dados['legal/termos.html'].
     if (url === `${SITE}/legal/termos.html` && method === 'GET') {
       const v = m.dados['legal/termos.html'];
       if (typeof v === 'function') return v();
@@ -239,34 +238,12 @@ const DESISTENCIA_QUE_MUDOU = [
     'contrato. Para o exercer, comunique-nos a sua decisão — por email, telefone, ou usando o formulário em'],
 ].map((par) => par.map((t) => JSON.stringify(t).slice(1, -1)));
 const comADesistenciaNova = (s) => DESISTENCIA_QUE_MUDOU.reduce((t, [antes, agora]) => t.split(antes).join(agora), s);
-/* OS PDF DOS EMAILS EM TEXTO (desde 1 dez 2026 a confirmação leva as condições
-   num PDF): o anexo do Resend vem em base64, o da ligação da Cloudflare em
-   bytes. Em texto, o número da encomenda que vai lá dentro normaliza-se como o
-   resto, e uma comparação mostra a frase que mudou e não bytes. */
-const ePdf = (a) => a && typeof a === 'object' && (a.content_type === 'application/pdf' || a.type === 'application/pdf');
-function bytesDoAnexo(a) {
-  if (a.content instanceof Uint8Array) return a.content;
-  if (typeof a.content === 'string') return Uint8Array.from(Buffer.from(a.content, 'base64'));
-  return null;
-}
-export function pdfDoEmail(m) {
-  const a = ((m && m.attachments) || []).find(ePdf);
-  const b = a && bytesDoAnexo(a);
-  return b ? textoDoPdf(b) : null;
-}
-function pdfsEmTexto(x) {
-  if (Array.isArray(x)) return x.map(pdfsEmTexto);
-  if (x && typeof x === 'object' && !(x instanceof Uint8Array)) {
-    if (ePdf(x) && bytesDoAnexo(x)) return { ...x, content: textoDoPdf(bytesDoAnexo(x)) };
-    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, pdfsEmTexto(v)]));
-  }
-  return x;
-}
-/** Para procurar uma frase no PDF: as quebras de linha da página não contam. */
-export const semQuebras = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+/* Nenhum dos Workers que a bateria conduz manda anexos (o de antes, 7683ab4,
+   nunca os mandou; o de agora deixou o PDF da confirmação a 1 dez 2026): um
+   anexo que apareça salta à vista nas comparações. */
 
 export function semAcaso(x) {
-  return JSON.parse(comADesistenciaNova(semAFraseQueSaiu(JSON.stringify(pdfsEmTexto(x))))
+  return JSON.parse(comADesistenciaNova(semAFraseQueSaiu(JSON.stringify(x)))
     .replace(/AP-\d{8}-[0-9a-f]{8}/g, 'AP-AAAAMMDD-xxxxxxxx')
     .replace(/expires_at=\d+/g, 'expires_at=N')
     .replace(/cs_test_ensaio\d+/g, 'cs_test_ensaioN')

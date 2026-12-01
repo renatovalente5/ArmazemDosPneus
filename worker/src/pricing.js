@@ -42,8 +42,9 @@ const ePneuSeminovo = (p) => /pneu/i.test(p.category || '') && p.condition === '
 
 /* A retoma gratuita do usado (DL 152-D/2017, art. 13.º): pneus novos e
    baterias, a mesma regra do assets/js/checkout.js, que mostra o aviso antes
-   de pagar. Vai na linha da encomenda para o email de confirmação o repetir
-   (mail.js); as outras linhas ficam como sempre foram. */
+   de pagar. Fica marcada na linha da encomenda (até 1 dez 2026 o email de
+   confirmação repetia o aviso; agora está na ficha, no checkout e nos
+   Termos); as outras linhas ficam como sempre foram. */
 export function tipoDeRetoma(p) {
   if (/pneu/i.test(p.category || '') && p.condition !== 'Seminovo') return 'pneus';
   if (/bateria/i.test(p.category || '')) return 'baterias';

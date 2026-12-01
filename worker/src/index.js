@@ -214,8 +214,9 @@ async function handleCheckout(request, env, cors) {
   // recurso de termos.js). Um pedido que falhe a validação do cliente não lê
   // nada, como antes — menos o de fora do continente, que lê o site.json para
   // dar o telefone da loja.
-  // Os Termos publicados (condicoes.js) lêem-se ao mesmo tempo, para o email
-  // de confirmação os levar no corpo; nunca lançam nem param a venda.
+  // Os Termos publicados (condicoes.js) lêem-se ao mesmo tempo, para a
+  // encomenda guardar os que o cliente aceitou (o email de confirmação liga
+  // para os Termos); nunca lançam nem param a venda.
   let cliente, calc, fontes, condicoes;
   try {
     cliente = validateCliente(body, delivery);
@@ -414,8 +415,8 @@ async function handleCheckout(request, env, cors) {
   order.session_id = session.id;
   // Os Termos desta encomenda (condicoes.js): a encomenda fica com o hash, e
   // o texto vai para o KV uma vez por versão, DEPOIS da encomenda e da sessão
-  // (as duas escritas de que a venda depende). Se essa escrita falhar, o email
-  // leva só a ligação para os Termos; a venda não pára.
+  // (as duas escritas de que a venda depende). Se essa escrita falhar, o texto
+  // dessa versão fica por guardar; a venda não pára.
   if (condicoes) order.condicoes_gerais = condicoes.hash;
   try {
     await putOrder(env, order);

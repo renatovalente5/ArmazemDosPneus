@@ -22,7 +22,7 @@ function ligacao({ falha = null } = {}) {
     enviados,
     async send(m) {
       if (falha) { const e = new Error(falha.message || 'falhou'); e.code = falha.code; throw e; }
-      enviados.push(structuredClone(m));   // os bytes do PDF ficam bytes
+      enviados.push(structuredClone(m));
       return { messageId: `cf-ensaio-${enviados.length}` };
     },
   };
@@ -32,8 +32,6 @@ function ligacao({ falha = null } = {}) {
 const comoCloudflare = (r) => ({
   from: remetente(r.from), to: r.to[0], subject: r.subject, text: r.text,
   ...(r.html ? { html: r.html } : {}), ...(r.reply_to ? { replyTo: r.reply_to } : {}),
-  ...(r.attachments ? { attachments: r.attachments.map((a) => ({
-    filename: a.filename, content: Uint8Array.from(Buffer.from(a.content, 'base64')), type: a.content_type, disposition: 'attachment' })) } : {}),
 });
 const porOrdem = (xs) => [...xs].sort((a, b) => `${a.to}|${a.subject}`.localeCompare(`${b.to}|${b.subject}`));
 
@@ -58,12 +56,12 @@ export async function correr({ ok }) {
     eq('com a ligação: 200 à Stripe', r.status, 200);
     eq('com a ligação: nada vai ao Resend', pelaCloudflare.rede.resend.length, 0);
     eq('saem os mesmos dois emails (a confirmação e o aviso ao dono)', cf.enviados.length, 2);
-    eq('palavra por palavra iguais aos do Resend: para, assunto, texto, HTML, «responder para» e o PDF (lido em texto)',
+    eq('palavra por palavra iguais aos do Resend: para, assunto, texto, HTML e «responder para»',
       semAcaso(porOrdem(cf.enviados)), semAcaso(porOrdem(pelaResend.rede.resend.map(comoCloudflare))));
-    const pdfCf = cf.enviados.find((m) => /confirmada/.test(m.subject)).attachments;
-    ok('o PDF vai pela ligação em BYTES e como «attachment» (provado a 1 dez 2026: base64 em texto chega estragado)',
-      pdfCf.length === 1 && pdfCf[0].content instanceof Uint8Array && pdfCf[0].type === 'application/pdf' && pdfCf[0].disposition === 'attachment'
-      && /^%PDF-1\.4/.test(Buffer.from(pdfCf[0].content.subarray(0, 8)).toString('latin1')));
+    // Desde 1 dez 2026 (à noite) a confirmação não leva o PDF: nenhum email leva anexos, por nenhum dos dois caminhos.
+    ok('sem anexos, pela ligação e pelo Resend (a confirmação já não leva o PDF)',
+      [...cf.enviados, ...pelaResend.rede.resend].every((m) => !('attachments' in m)),
+      [...cf.enviados, ...pelaResend.rede.resend].filter((m) => 'attachments' in m).map((m) => m.subject));
     ok('o remetente é encomendas@ com o nome da loja', cf.enviados.every((m) => m.from.email === 'encomendas@armazemdospneus.pt' && m.from.name === 'Armazém dos Pneus'), cf.enviados.map((m) => m.from));
     ok('o cliente responde para a loja; o dono, para o cliente',
       cf.enviados.find((m) => /confirmada/.test(m.subject))?.replyTo === ENV_HOJE.STORE_EMAIL

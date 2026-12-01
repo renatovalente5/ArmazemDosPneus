@@ -16,18 +16,18 @@
    3. COM ELA, O RETRATO: versão, texto e, por artigo, sku, nome e meses; a
       frase na página da Stripe; e os emails (confirmação em texto E html, e o
       aviso ao dono) com a garantia de cada artigo — mesmo que o dono a mude
-      depois do checkout.
+      depois do checkout. Na confirmação, desde 1 dez 2026 (sem PDF), é uma
+      linha do fecho, a seguir à ligação para os Termos.
    ============================================================= */
 import worker from '../src/index.js';
 import { normalizarTermos, garantiaUsadosValida } from '../src/termos.js';
 import { GARANTIA_VERSAO, CODIGO_GARANTIA, textoDaGarantia } from '../src/garantia.js';
-import { kvFalso, redeFalsa, palco, eventos, workerDeAntes, semAcaso, pdfDoEmail, semQuebras } from './palco.mjs';
+import { link, p } from '../src/email-html.js';
+import { kvFalso, redeFalsa, palco, eventos, workerDeAntes, semAcaso, SITE } from './palco.mjs';
 import { ENV_HOJE, PRODUTOS, SETTINGS_HOJE, PEDIDOS } from './dados.mjs';
-/* O grupo 1 da auditoria legal (22 out 2026): a garantia passou a ser dita
-   pelas frases da biblioteca legal-comum (3 anos; 18 meses nos usados, por
-   acordo), e o resto das peças novas prova-se em grupo1.mjs; comoAntes() tira-as
-   para a comparação com o Worker de antes. */
-import { GARANTIA_BENS, GARANTIA_USADOS_18 } from '../legal-comum/index.mjs';
+/* O grupo 1 da auditoria legal (22 out 2026) e a confirmação curta (1 dez
+   2026) mudaram os emails de propósito; comoAntes() tira essas peças para a
+   comparação com o Worker de antes, e provam-se em grupo1.mjs. */
 import { comoAntes } from './grupo1.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -99,15 +99,25 @@ const lerHtml = (h) => h.replace(/<br>/g, '\n').replace(/<[^>]+>/g, '').replace(
 /* A garantia acordada num email (o bloco da confirmação ou o do aviso ao dono)
    ou na página da Stripe. «Seminovo» sozinho não chega: é o nome dos artigos. */
 const ACORDADA = /reduzida por acordo|GARANTIA DOS PNEUS SEMINOVOS|garantia reduzida que aceitou/;
-const falaDoAcordo = (emails) => emails.some((m) => ACORDADA.test(m.text + (m.html || '') + (pdfDoEmail(m) || '')));
-/* A secção GARANTIA do PDF da confirmação (desde 1 dez 2026 a garantia vai no
-   PDF anexo), numa linha só: as quebras da página não contam. */
-function garantiaDoPdf(m) {
-  const ls = (pdfDoEmail(m) || '').split('\n');
-  const i = ls.indexOf('GARANTIA');
-  if (i < 0) return null;
-  const fim = ls.findIndex((l, j) => j > i && /^(RETOMA DO USADO|VENDEDOR)$/.test(l));
-  return semQuebras(ls.slice(i + 1, fim < 0 ? undefined : fim).join(' '));
+const falaDoAcordo = (emails) => emails.some((m) => ACORDADA.test(m.text + (m.html || '')));
+/* A linha da garantia acordada no texto da confirmação (desde 1 dez 2026 a
+   confirmação não leva PDF: a garantia de cada pneu seminovo vai numa linha do
+   fecho), ou null. */
+const GARANTIA_ACORDADA = 'Pneus seminovos, com a garantia reduzida que aceitou antes de pagar:';
+const garantiaDaConfirmacao = (m) => ((m && m.text) || '').split('\n').find((l) => l.startsWith(GARANTIA_ACORDADA)) ?? null;
+/* O fecho da confirmação (do prazo para desistir ao «Obrigado»), uma frase
+   por linha: no texto, e no html lido como texto. No texto, a ligação para os
+   Termos vai por extenso. */
+const TERMOS = `${SITE}/legal/termos.html`;
+function fechoDoTexto(m) {
+  const t = (m && m.text) || '';
+  return t.slice(t.indexOf('Tem 14 dias')).split('\n').filter((l) => l && l !== 'Armazém dos Pneus')
+    .map((l) => l.replace(`Termos e condições: ${TERMOS}`, 'Termos e condições.'));
+}
+function fechoDoHtml(m) {
+  const h = (m && m.html) || '';
+  const i = h.indexOf('Tem 14 dias');
+  return lerHtml(h.slice(i, h.indexOf('</td></tr>', i)).replace(/<\/p>/g, '\n')).split('\n').filter(Boolean);
 }
 export async function correr({ ok }) {
   const eq = (nome, a, b) => {
@@ -254,15 +264,16 @@ export async function correr({ ok }) {
       `line_items[0][price_data][product_data][metadata][sku]=${S18.sku}`]);
 
   const c = R.confirmacao;
-  eq('confirmação, PDF: a secção GARANTIA com a garantia do artigo', garantiaDoPdf(c), semQuebras([
-    GARANTIA_BENS,
-    GARANTIA_USADOS_18,
-    'Pneus seminovos (bens usados), com a garantia reduzida por acordo que aceitou antes de pagar (art. 12.º do DL 84/2021):',
-    `${S18.name} — 18 meses`,
-  ].join(' ')));
-  const remete = 'A garantia de cada artigo está no PDF (nos pneus seminovos, a que aceitou antes de pagar).';
-  ok('confirmação, corpo: remete a garantia de cada artigo para o PDF, no texto e no html', c.text.includes(remete) && c.html.includes(remete));
-  ok('   e o corpo já não diz «3 anos» sozinho (seria falso para o seminovo)', !/3 anos de garantia/.test(c.text + c.html));
+  const VENDIDO = 'Vendido por Motivar & Lucrar, Unipessoal, Lda. («Armazém dos Pneus»), NIF 516324950.';
+  const linha = `${GARANTIA_ACORDADA} ${S18.name} — 18 meses.`;
+  ok('confirmação, texto: a garantia acordada do artigo numa linha, logo a seguir à ligação para os Termos e antes de quem vende',
+    c.text.includes(`Termos e condições: ${TERMOS}\n${linha}\n\n${VENDIDO}\n`), c.text.slice(-600));
+  const linhaHtml = `${GARANTIA_ACORDADA} ${S18.name} — <strong>18 meses</strong>.`;
+  ok('   e no html, um parágrafo no mesmo sítio, com os meses a negrito',
+    c.html.includes(`${link(TERMOS, 'Termos e condições')}.</p>${p(linhaHtml)}${p(VENDIDO.replace('&', '&amp;'))}`));
+  eq('   texto e html dizem o mesmo, frase a frase (no texto, o endereço dos Termos por extenso)', fechoDoTexto(c), fechoDoHtml(c));
+  ok('   e o corpo não diz «3 anos» (seria falso para o seminovo)', !/3 anos/.test(c.text + c.html));
+  ok('   nem fala de anexo ou de PDF, e vai sem anexos', !/anexo|\bPDF\b/i.test(c.text + c.html) && !('attachments' in c));
   const hora = `${R.encomenda.created_at.slice(0, 16).replace('T', ' ')} UTC`;
   eq('aviso ao dono: o bloco da garantia, a seguir aos artigos — e o texto aceite, com a hora do checkout e a versão (a prova que fica)',
     blocoTexto(R.dono.text, 'GARANTIA DOS PNEUS SEMINOVOS'), [`  ${S18.name} — 18 meses`, `  Texto aceite no checkout em ${hora} (versão ${GARANTIA_VERSAO}): «${textoUm}»`]);
@@ -283,8 +294,9 @@ export async function correr({ ok }) {
     eq('   o texto aceite nomeia-os (há um seminovo com os 3 anos)', M.encomenda.termos.garantia_usados.texto,
       `Aceito que a garantia de conformidade destes pneus seminovos, por serem bens usados, é a indicada a seguir, em vez de 3 anos (DL n.º 84/2021, art. 12.º): ${S18.name} — 18 meses; ${S24.name} — 24 meses.`);
     ok('   a Stripe diz «de 18 a 24 meses, conforme o pneu»', M.mensagemStripe.endsWith(' Inclui pneus seminovos (bens usados) com a garantia reduzida que aceitou: de 18 a 24 meses, conforme o pneu.'), M.mensagemStripe);
-    ok('   a confirmação lista os dois, no PDF', garantiaDoPdf(M.confirmacao).endsWith(`${S18.name} — 18 meses ${S24.name} — 24 meses`), garantiaDoPdf(M.confirmacao));
-    ok('   o de 36 meses não aparece na garantia acordada', !garantiaDoPdf(M.confirmacao).includes(S36.name) && !blocoTexto(M.dono.text, 'GARANTIA DOS PNEUS SEMINOVOS').some((l) => l.includes(S36.name)));
+    eq('   a confirmação lista os dois, na mesma linha', garantiaDaConfirmacao(M.confirmacao), `${GARANTIA_ACORDADA} ${S18.name} — 18 meses; ${S24.name} — 24 meses.`);
+    ok('   e no html, com os meses a negrito', M.confirmacao.html.includes(p(`${GARANTIA_ACORDADA} ${S18.name} — <strong>18 meses</strong>; ${S24.name} — <strong>24 meses</strong>.`)));
+    ok('   o de 36 meses não aparece na garantia acordada', !(garantiaDaConfirmacao(M.confirmacao) || '').includes(S36.name) && !blocoTexto(M.dono.text, 'GARANTIA DOS PNEUS SEMINOVOS').some((l) => l.includes(S36.name)));
     const env = { ...corpo, entrega: 'ctt', morada: 'Rua do Ensaio, 10', cp: '1000-001', localidade: 'Lisboa' };
     const E = await conduzir(env);
     ok('   por envio CTT: a frase da garantia junta-se à da entrega', /para Portugal continental\. Inclui pneus seminovos/.test(E.mensagemStripe), E.mensagemStripe);
@@ -295,7 +307,7 @@ export async function correr({ ok }) {
     const muda = ({ rede }) => { rede.dados['products.json'] = { products: [...PRODUTOS.products, { ...S18, warranty_months: 30, name: 'Outro nome' }] }; };
     const D = await conduzir(ok18, { antesDoWebhook: muda });
     ok('o dono muda a garantia para 30 meses depois do checkout: os emails dizem os 18 aceites',
-      garantiaDoPdf(D.confirmacao).includes(`${S18.name} — 18 meses`) && !/30 meses|Outro nome/.test(D.confirmacao.text + D.confirmacao.html + pdfDoEmail(D.confirmacao) + D.dono.text));
+      (garantiaDaConfirmacao(D.confirmacao) || '').includes(`${S18.name} — 18 meses`) && !/30 meses|Outro nome/.test(D.confirmacao.text + D.confirmacao.html + D.dono.text));
   }
 
   {
@@ -304,8 +316,10 @@ export async function correr({ ok }) {
     const H = await conduzir(ok18, { produtos: { products: [...PRODUTOS.products, hostil] } });
     const nome = 'Pneu <b>Seminovo</b> PAGAMENTO ANULADO & Cia';
     eq('nome com HTML e quebra de linha: no retrato numa linha', H.encomenda.termos.garantia_usados.artigos[0].nome, nome);
-    ok('   numa linha na garantia do PDF, e nada por escapar no html',
-      garantiaDoPdf(H.confirmacao).includes(`${nome} — 18 meses`) && !H.confirmacao.html.includes('<b>Seminovo'), garantiaDoPdf(H.confirmacao));
+    ok('   numa linha no fecho do texto (nenhuma linha injectada), e escapado no html',
+      (garantiaDaConfirmacao(H.confirmacao) || '').includes(`${nome} — 18 meses`) && !fechoDoTexto(H.confirmacao).some((l) => /^\s*PAGAMENTO/.test(l))
+      && H.confirmacao.html.includes('Pneu &lt;b&gt;Seminovo&lt;/b&gt; PAGAMENTO ANULADO &amp; Cia — <strong>18 meses</strong>') && !H.confirmacao.html.includes('<b>Seminovo'),
+      garantiaDaConfirmacao(H.confirmacao));
   }
 
   {
@@ -332,9 +346,22 @@ export async function correr({ ok }) {
       kv.mapa.set(k, JSON.stringify(o));
     };
     const X = await conduzir(ok18, { antesDoWebhook: kvEstragado });
-    ok('   e os emails, com o retrato estragado, ficam só com a garantia legal (a de 3 anos)', !falaDoAcordo(X.emails)
-      && garantiaDoPdf(X.confirmacao) === semQuebras(GARANTIA_BENS), garantiaDoPdf(X.confirmacao));
+    ok('   e os emails, com o retrato estragado, ficam sem a garantia acordada (vale a legal, a dos Termos)', !falaDoAcordo(X.emails)
+      && garantiaDaConfirmacao(X.confirmacao) === null && X.confirmacao.text.includes(`estão nos Termos e condições: ${TERMOS}\n\nVendido por`), garantiaDaConfirmacao(X.confirmacao));
     eq('normalizar um acordo bom: igual', garantiaUsadosValida(R.encomendaNoCheckout.termos.garantia_usados), R.encomendaNoCheckout.termos.garantia_usados);
+  }
+
+  {
+    // As duas escolhas do checkout juntas: a montagem imediata e um seminovo de garantia reduzida (com duas jantes).
+    const MI = 'Da montagem imediata que pediu, deixa de poder desistir depois de feita; dos artigos, mantém os 14 dias.';
+    const A = await conduzir({ ...ok18, montagem: true, montagem_imediata: true, matricula: '00-ab-00', items: [{ sku: 'jante-ensaio-16', qty: 2 }, { sku: S18.sku, qty: 1 }] });
+    ok('montagem imediata e um seminovo: 200, e a confirmação sai', A.checkout.status === 200 && !!A.confirmacao, A.checkout);
+    eq('   o fecho do texto, por esta ordem: o prazo e os Termos, a montagem, a garantia acordada, quem vende, «Qualquer dúvida» e «Obrigado»',
+      A.confirmacao && A.confirmacao.text.slice(A.confirmacao.text.indexOf('\n\nTem 14 dias')),
+      `\n\nTem 14 dias para desistir da compra, a contar do dia em que recebe os artigos. As condições, a garantia e o formulário estão nos Termos e condições: ${TERMOS}\n${MI}\n${GARANTIA_ACORDADA} ${S18.name} — 18 meses.\n\n${VENDIDO}\n\nQualquer dúvida, responda a este email.\n\nObrigado pela sua preferência.\nArmazém dos Pneus`);
+    ok('   e o html, os mesmos parágrafos pela mesma ordem',
+      A.confirmacao && A.confirmacao.html.includes(`${link(TERMOS, 'Termos e condições')}.</p>${p(MI)}${p(`${GARANTIA_ACORDADA} ${S18.name} — <strong>18 meses</strong>.`)}${p(VENDIDO.replace('&', '&amp;'))}`));
+    eq('   texto e html dizem o mesmo, frase a frase', fechoDoTexto(A.confirmacao), fechoDoHtml(A.confirmacao));
   }
 
   {
