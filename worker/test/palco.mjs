@@ -4,7 +4,10 @@
 
    Nada sai da máquina. Um pedido a um endereço que o palco não conhece rebenta
    o teste em vez de ir à rede — e o palco conhece apenas os ficheiros do site
-   (servidos daqui), a criação de sessões da Stripe e o envio do Resend.
+   (servidos daqui) e a criação de sessões da Stripe. Os emails do Worker de
+   agora saem pela ligação EMAIL (o Email Sending da Cloudflare), que o palco
+   também finge; os Workers de antes, lidos do git, mandavam-nos ao Resend, e o
+   palco ainda o finge para eles.
    ============================================================= */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -70,7 +73,24 @@ export const TERMOS_DE_ENSAIO = `<!doctype html><html lang="pt"><body><main><art
  * (um 500, um HTML com 200, uma falha de rede).
  */
 export function redeFalsa(dados) {
-  const m = { dados: { ...dados }, stripe: [], resend: [], chamadas: [] };
+  /* `emails` são os que saíram, por qualquer dos dois caminhos, na forma do
+     corpo que os Workers de antes mandavam ao Resend ({ from: 'Nome
+     <endereço>', to: [para], subject, text, html, reply_to }): é a que as
+     comparações byte a byte com eles leem. `recusa` = um código
+     (E_DELIVERY_FAILED…) faz a ligação lançar, como a verdadeira. */
+  const m = { dados: { ...dados }, stripe: [], emails: [], chamadas: [], recusa: null };
+  m.email = {
+    async send(msg) {
+      if (m.recusa) { const e = new Error(`a ligação recusou (${m.recusa})`); e.code = m.recusa; throw e; }
+      const de = msg.from && typeof msg.from === 'object' ? (msg.from.name ? `${msg.from.name} <${msg.from.email}>` : msg.from.email) : msg.from;
+      m.emails.push(JSON.parse(JSON.stringify({
+        from: de, to: Array.isArray(msg.to) ? msg.to : [msg.to], subject: msg.subject, text: msg.text, html: msg.html, reply_to: msg.replyTo,
+        // Nenhum email leva anexos (ver semAcaso): se um aparecer, fica à vista.
+        attachments: msg.attachments ? msg.attachments.map((a) => a.filename) : undefined,
+      })));
+      return { messageId: `cf-ensaio-${m.emails.length}` };
+    },
+  };
   let n = 0;
   m.fetch = async (input, init = {}) => {
     const url = String(input && input.url ? input.url : input);
@@ -99,12 +119,10 @@ export function redeFalsa(dados) {
     if (url.startsWith('https://api.stripe.com/v1/checkout/sessions?') && method === 'GET') {
       return new Response('{"object":"list","data":[]}', { status: 200 });
     }
+    // Só os Workers de antes (lidos do git) mandavam os emails ao Resend.
     if (url === 'https://api.resend.com/emails' && method === 'POST') {
-      m.resend.push(JSON.parse(init.body));
+      m.emails.push(JSON.parse(init.body));
       return new Response('{"id":"re_ensaio"}', { status: 200 });
-    }
-    if (url === 'https://api.resend.com/domains' && method === 'GET') {
-      return new Response('{"data":[{"name":"armazemdospneus.pt","status":"verified"}]}', { status: 200 });
     }
     throw new Error(`o palco não conhece ${method} ${url} — nenhum pedido sai para a rede`);
   };
@@ -134,7 +152,9 @@ export function palco(worker, { env, kv, rede }) {
     const antes = globalThis.fetch;
     globalThis.fetch = rede.fetch;
     try {
-      const res = await worker.fetch(req, { ...env, ORDERS: kv }, ctx);
+      // A ligação EMAIL a fingir da rede, se o cenário não trouxer outra (ou
+      // EMAIL: null, para o Worker sem a ligação).
+      const res = await worker.fetch(req, { EMAIL: rede.email, ...env, ORDERS: kv }, ctx);
       await Promise.all(pendentes.splice(0));
       return { status: res.status, corpo: await res.text() };
     } finally {

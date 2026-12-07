@@ -127,7 +127,7 @@ function telefoneValido(v) {
   return n >= 9 && n <= 15 ? t : null;
 }
 
-/* Vai também para o reply_to do Resend: nada de espaços, vírgulas, < > nem
+/* Vai também para o «responder para» dos emails: nada de espaços, vírgulas, < > nem
    quebras de linha (um «\r\nBcc:» não pode chegar a um cabeçalho). */
 const EMAIL_LOJA = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 function emailValido(v) {

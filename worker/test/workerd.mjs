@@ -6,6 +6,11 @@
    responde com a rede falsa do palco (os ficheiros do site, a Stripe e o
    Resend a fingir). Sem cf.json (cf: false), sem KV remoto (em memória).
 
+   PARADO: desde 7 dez 2026 o Worker de agora só envia pela ligação EMAIL
+   (o Email Sending da Cloudflare), que este ensaio ainda não finge no workerd
+   — e o Miniflare 5 das pastas já pede `workers: [...]`. Volta a correr quando
+   se tratar das duas coisas; até lá, a mesma prova corre no Node (test.mjs).
+
    Correr:  cd worker && npm install && npm run test:workerd
    (ou, sem instalar: MINIFLARE=/caminho/para/miniflare/dist/src/index.js node test/workerd.mjs)
    ============================================================= */
@@ -95,7 +100,7 @@ async function arrancar(raiz, rede, env = ENV_HOJE) {
 
 /* Os emails saem em ctx.waitUntil, depois da resposta: espera-se por eles. */
 async function esperarEmails(rede, n) {
-  for (let i = 0; i < 150 && rede.resend.length < n; i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 150 && rede.emails.length < n; i++) await new Promise((r) => setTimeout(r, 20));
   await new Promise((r) => setTimeout(r, 50));
 }
 
@@ -132,7 +137,7 @@ async function correr(raiz, cen, { site, empresa, settings = cen.settings, produ
     // O aviso ao dono e a confirmação ao cliente saem ao mesmo tempo
     // (Promise.all): no workerd chegam à rede por qualquer ordem. Compara-se o
     // conjunto, por destinatário e assunto.
-    const emails = [...rede.resend].sort((x, y) => (x.to[0] + x.subject).localeCompare(y.to[0] + y.subject));
+    const emails = [...rede.emails].sort((x, y) => (x.to[0] + x.subject).localeCompare(y.to[0] + y.subject));
     return { checkout, stripe: rede.stripe.map((s) => s.corpo), emails, encomenda };
   } finally {
     await w.mf.dispose();

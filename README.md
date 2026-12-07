@@ -123,8 +123,8 @@ As fotografias do site (`data/content.json`: a fila da capa, os pneus novos e se
 ```
 https://armazem-dos-pneus-pay.renato-lima-valente-dcb.workers.dev/health?probe=1
 ```
-Diz se a chave da Stripe é válida e de produção, se a do Resend pertence à conta dona do
-domínio, e quantos artigos o servidor está a ver.
+Diz se a chave da Stripe é válida e de produção, se o domínio está ligado ao Email Sending da
+Cloudflare (a chave DKIM cf-bounce no DNS), e quantos artigos o servidor está a ver.
 
 ## Contactos
 Tel/WhatsApp: 935 218 857 · Email: armazemdospneus2019@gmail.com

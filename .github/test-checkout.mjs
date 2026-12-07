@@ -10,8 +10,8 @@
  * em http://localhost:8891 (ou na primeira porta livre acima de 8890), e conduz
  * a loja e o checkout num Chromium. O /checkout (http://localhost:8787) é
  * respondido pelo Worker VERDADEIRO (worker/src/index.js), com a rede a fingir
- * do worker/test/palco.mjs: os data/*.json são os da _site, e a Stripe e o
- * Resend são de faz-de-conta. Nada sai para a rede (qualquer outro pedido é
+ * do worker/test/palco.mjs: os data/*.json são os da _site, e a Stripe e a
+ * ligação EMAIL são de faz-de-conta. Nada sai para a rede (qualquer outro pedido é
  * recusado e conta como falha).
  *
  * O que prova (decisões do dono de 1 out 2026):
@@ -134,7 +134,7 @@ async function servir(raiz, porta) {
 
 /* ---------------------------------------------------------------- o Worker */
 /* Um Worker por cenário: a rede a fingir com os data/*.json da _site (ou o que
-   o cenário lá puser), o KV em memória, a Stripe e o Resend de faz-de-conta. */
+   o cenário lá puser), o KV em memória, a Stripe e a ligação EMAIL de faz-de-conta. */
 function novoWorker(origem, site = SITE) {
   const dados = {};
   for (const f of ['products.json', 'settings.json', 'site.json', 'empresa.json']) dados[f] = readFileSync(join(site, 'data', f), 'utf8');
@@ -171,7 +171,7 @@ function novoWorker(origem, site = SITE) {
     try {
       await palco(worker, { env, kv, rede }).webhook(eventos.sessaoConcluida({ order_id: r.corpo.order_id, sessao: rede.stripe[rede.stripe.length - 1].id, total: r.corpo.total_cents, entrega: r.pedido.entrega }));
     } finally { [console.log, console.error] = [log, error]; }
-    return rede.resend;
+    return rede.emails;
   };
   return { rede, kv, respostas, responder, encomenda, pagar };
 }

@@ -3,7 +3,8 @@
 
    O Worker é conduzido inteiro, como a Cloudflare o conduz: POST /checkout,
    depois os webhooks da Stripe (assinados), e os emails apanhados à saída
-   para o Resend. Três perguntas:
+   (na ligação EMAIL a fingir do palco; os do Worker de antes, no Resend a
+   fingir). Três perguntas:
 
    1. IGUAL A ANTES. Enquanto o site.json e o empresa.json não existirem (ou
       falharem), a página da Stripe e os emails têm de sair iguais byte a byte
@@ -110,7 +111,7 @@ async function correrCenario(ws, cen, { settings = cen.settings, site, empresa, 
     checkout, webhooks, erros, registo,
     stripe: rede.stripe.map((s) => s.corpo),
     mensagemStripe: rede.stripe.length ? new URLSearchParams(rede.stripe[0].corpo).get('custom_text[submit][message]') : null,
-    emails: rede.resend,
+    emails: rede.emails,
     encomendaNoCheckout,
     encomenda: chave ? JSON.parse(kv.mapa.get(chave)) : null,
     kvOps: kv.ops,
@@ -237,8 +238,11 @@ export async function correr({ ok }) {
       const novos = pedidos(N).filter((u) => /\/data\/(site|empresa)\.json$/.test(u));
       // Os Termos (grupo 1) lêem-se também só no /checkout, para o email os levar.
       const termos = pedidos(N).filter((u) => u.endsWith('/legal/termos.html'));
-      eq(`${cen.nome}: os mesmos pedidos à rede, mais os dos dois ficheiros novos e os Termos`,
-        pedidos(N).filter((u) => !/\/data\/(site|empresa)\.json$/.test(u) && !u.endsWith('/legal/termos.html')), pedidos(A));
+      // Os emails comparam-se acima, um a um: o de antes mandava-os ao Resend,
+      // pela rede; o de agora manda-os pela ligação EMAIL, que não é um pedido.
+      const semOsEmails = (us) => us.filter((u) => u !== 'POST https://api.resend.com/emails');
+      eq(`${cen.nome}: os mesmos pedidos à rede, mais os dos dois ficheiros novos e os Termos (sem os emails)`,
+        pedidos(N).filter((u) => !/\/data\/(site|empresa)\.json$/.test(u) && !u.endsWith('/legal/termos.html')), semOsEmails(pedidos(A)));
       eq(`${cen.nome}: os Termos lidos uma vez, e só no /checkout`, [termos, N.chamadasNoWebhook.filter((c) => c.url.endsWith('/legal/termos.html')).length],
         [chave === 'madeira' ? [] : [`GET ${ENV_HOJE.SITE_URL}/legal/termos.html`], 0]);
       eq(`${cen.nome}: site.json/empresa.json lidos só no /checkout`, novos,
@@ -479,8 +483,8 @@ export async function correr({ ok }) {
     eq('mudar o site depois do checkout não muda os emails (a referência e a confirmação)', semAcaso(M.emails), semAcaso(N.emails));
     ok('nenhum dos 3 emails diz os valores de depois',
       !M.emails.some((m) => /961 111 111|outro@exemplo\.pt|Outra Firma|Rua Outra|10 dias/.test(m.text + m.html + m.reply_to)));
-    eq('o webhook não lê ficheiros do site (só fala com o Resend)',
-      [...new Set(M.chamadasNoWebhook.map((c) => c.url))], ['https://api.resend.com/emails']);
+    eq('o webhook não lê ficheiros do site (nem faz pedidos à rede: os emails saem pela ligação)',
+      [...new Set(M.chamadasNoWebhook.map((c) => c.url))], []);
 
     // Encomenda antiga (sem retrato) paga já com os ficheiros novos no ar: o
     // que se lhe prometeu foi o de antes, não o de agora.

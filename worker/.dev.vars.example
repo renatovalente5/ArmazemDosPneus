@@ -16,9 +16,6 @@ STRIPE_RESTRICTED_KEY=
 # estável entre reinícios do listen.
 STRIPE_WEBHOOK_SECRET=
 
-# Opcional em local: sem esta chave os emails são só registados na consola.
-RESEND_API_KEY=
-
 # Sobreposições para desenvolvimento: apontar o catálogo ao dev server local,
 # senão o Worker lê o site em produção.
 PRODUCTS_URL=http://localhost:8096/data/products.json

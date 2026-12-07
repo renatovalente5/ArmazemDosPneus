@@ -27,6 +27,8 @@ export const ENV_HOJE = Object.freeze({
   REQUIRE_TOS_CONSENT: 'false',
   STRIPE_RESTRICTED_KEY: 'chave-de-ensaio',
   STRIPE_WEBHOOK_SECRET: 'segredo-de-ensaio',
+  // Só os Workers de antes (lidos do git, para as comparações) a leem: enviavam
+  // pelo Resend. O de agora não lhe toca (provado em test/cloudflare.mjs).
   RESEND_API_KEY: 'chave-de-ensaio',
   MAIL_TO: 'dono@exemplo.pt',
 });

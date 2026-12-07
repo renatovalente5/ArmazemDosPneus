@@ -5,8 +5,8 @@
    A Stripe entrega os eventos por qualquer ordem, e reentrega-os quando o
    Worker responde 4xx/5xx (um deploy partido, a quota do KV esgotada). Cada
    caso daqui é um dos achados da revisão de 1 out 2026, conduzido no Worker
-   inteiro (/checkout e webhooks assinados, com o KV, a Stripe e o Resend a
-   fingir — test/palco.mjs).
+   inteiro (/checkout e webhooks assinados, com o KV, a Stripe e a ligação
+   EMAIL a fingir — test/palco.mjs).
    ============================================================= */
 import worker from '../src/index.js';
 import { kvFalso, redeFalsa, palco } from './palco.mjs';
@@ -45,7 +45,7 @@ export const EV = {
 
 /**
  * Uma encomenda criada pelo /checkout verdadeiro, e o que é preciso para lhe
- * mandar eventos. `rede.resend` são os emails que saíram; `kv.ops` as
+ * mandar eventos. `rede.emails` são os emails que saíram; `kv.ops` as
  * operações no KV.
  */
 export async function montar({ settings = SETTINGS_HOJE, pedido = PEDIDOS.loja, env = ENV_HOJE, rede: dadosRede, kv = kvFalso() } = {}) {
@@ -58,7 +58,7 @@ export async function montar({ settings = SETTINGS_HOJE, pedido = PEDIDOS.loja, 
     rede, kv, p, e, checkout: c,
     encomenda: () => JSON.parse(kv.mapa.get(`order:${e.order_id}`) || 'null'),
     webhook: (x) => calado(() => p.webhook(x)),
-    emails: () => rede.resend.map((m) => m.subject),
+    emails: () => rede.emails.map((m) => m.subject),
   };
 }
 
@@ -239,33 +239,30 @@ export async function correr({ ok }) {
     const m = await montar();
     const ev = EV.disputa(m.e, { pi: 'pi_de_fora', du: 'du_fora' });
     const r = await m.webhook(ev);
-    const aviso = m.rede.resend.find((x) => /CONTESTAÇÃO/.test(x.subject));
+    const aviso = m.rede.emails.find((x) => /CONTESTAÇÃO/.test(x.subject));
     ok('uma contestação de um pagamento sem encomenda: 200, e um email ao dono com a contestação e o pagamento',
       r.status === 200 && aviso && aviso.to[0] === ENV_HOJE.MAIL_TO && /du_fora/.test(aviso.text) && /pi_de_fora/.test(aviso.text), [r, m.emails()]);
     await m.webhook(ev);
     eq('   reentregue: não manda outra vez', m.emails().filter((x) => /CONTESTAÇÃO/.test(x)).length, 1);
-    const real = m.rede.fetch;
-    m.rede.fetch = async (u, init = {}) => (String(u) === 'https://api.resend.com/emails' ? new Response('{}', { status: 500 }) : real(u, init));
-    eq('   com o Resend em baixo: 500, para a Stripe reentregar', (await m.webhook(EV.disputa(m.e, { pi: 'pi_de_fora2', du: 'du_fora2' }))).status, 500);
+    m.rede.recusa = 'E_INTERNAL_SERVER_ERROR';
+    eq('   com a Cloudflare em baixo: 500, para a Stripe reentregar', (await m.webhook(EV.disputa(m.e, { pi: 'pi_de_fora2', du: 'du_fora2' }))).status, 500);
   }
 
   /* ---------------------------------------------------------- L7-06 */
-  console.log('\nEstados — se o Resend falhar, a Stripe volta a tentar (L7-06)');
+  console.log('\nEstados — se o envio do email falhar, a Stripe volta a tentar (L7-06)');
   {
     const m = await montar();
-    const real = m.rede.fetch;
-    let resendEmBaixo = true;
-    m.rede.fetch = async (u, init = {}) => (String(u) === 'https://api.resend.com/emails' && resendEmBaixo ? new Response('{"message":"rate limited"}', { status: 429 }) : real(u, init));
+    m.rede.recusa = 'E_DAILY_LIMIT_EXCEEDED';
     const ev = EV.sessao(m.e);
     const r1 = await m.webhook(ev);
     const r2 = await m.webhook(EV.pago(m.e));
     const o = m.encomenda();
-    ok('o Resend em baixo nos dois eventos do pagamento: a encomenda fica paga, sem a marca, e a Stripe recebe 500 (vai reentregar)',
-      r1.status === 500 && r2.status === 500 && o.status === 'paga' && !o.notified_paid && m.rede.resend.length === 0, [r1.status, r2.status, o.status, o.notified_paid]);
+    ok('a Cloudflare recusa os emails nos dois eventos do pagamento: a encomenda fica paga, sem a marca, e a Stripe recebe 500 (vai reentregar)',
+      r1.status === 500 && r2.status === 500 && o.status === 'paga' && !o.notified_paid && m.rede.emails.length === 0, [r1.status, r2.status, o.status, o.notified_paid]);
     ok('   e nenhuma marca evt:/seen: ficou (a reentrega não é tomada por «duplicado»)', ![...m.kv.mapa.keys()].some((k) => /^(evt|seen):/.test(k)), [...m.kv.mapa.keys()]);
-    resendEmBaixo = false;
+    m.rede.recusa = null;
     const r3 = await m.webhook(ev);   // a Stripe reentrega o MESMO evento
-    ok('   a reentrega, com o Resend de volta: 200, saem a confirmação e o aviso, e fica a marca',
+    ok('   a reentrega, com a Cloudflare de volta: 200, saem a confirmação e o aviso, e fica a marca',
       r3.status === 200 && m.encomenda().notified_paid === true && m.emails().some((s) => /confirmada/.test(s)) && m.emails().some((s) => /^\[Loja\] Pagamento confirmado/.test(s)), [r3.status, m.emails()]);
     const r4 = await m.webhook(ev);
     ok('   e outra reentrega já não manda nada (duplicado)', r4.status === 200 && m.emails().length === 2, [r4, m.emails()]);
@@ -298,8 +295,8 @@ export async function correr({ ok }) {
     eq('o retrato da encomenda guarda o preço da montagem (25 €)', m.encomenda().termos.montagem, { preco_eur: 25 });
     m.rede.dados['settings.json'] = comPreco(40);                              // o dono sobe o preço a seguir
     await m.webhook(EV.sessao(m.e));
-    const conf = m.rede.resend.find((x) => /confirmada/.test(x.subject));
-    const dono = m.rede.resend.find((x) => /^\[Loja\]/.test(x.subject));
+    const conf = m.rede.emails.find((x) => /confirmada/.test(x.subject));
+    const dono = m.rede.emails.find((x) => /^\[Loja\]/.test(x.subject));
     ok('   a confirmação diz «Montagem na loja: 25,00 €» no texto e no html, e não os 40 €',
       conf.text.includes('  Montagem na loja: 25,00 € — paga na oficina, não incluída no total pago.') && conf.html.includes('Montagem na loja: <strong>25,00 €</strong>') && !/40,00/.test(conf.text + conf.html));
     ok('   e o aviso ao dono também', dono.text.includes('QUER MONTAGEM na loja — combinar dia/hora por telefone (25,00 €, a cobrar na oficina'));
@@ -380,7 +377,7 @@ export async function correr({ ok }) {
     const assuntos = m.emails();
     ok('   não sai o «confirmada» ao cliente nem o «A FAZER HOJE» ao dono', !assuntos.some((s) => /confirmada|Pagamento confirmado/.test(s)), assuntos);
     ok('   sai um só aviso ao dono, com o estado real', assuntos.length === 1 && /NÃO FATURAR .* já está reembolsada/.test(assuntos[0])
-      && m.rede.resend[0].to[0] === ENV_HOJE.MAIL_TO && /NÃO emita a fatura/.test(m.rede.resend[0].text), assuntos);
+      && m.rede.emails[0].to[0] === ENV_HOJE.MAIL_TO && /NÃO emita a fatura/.test(m.rede.emails[0].text), assuntos);
   }
   {
     const m = await montar();

@@ -177,6 +177,6 @@ Abrir esta página, que diz onde está o problema:
 
 `https://armazem-dos-pneus-pay.renato-lima-valente-dcb.workers.dev/health?probe=1`
 
-Se aparecer `"stripe_probe": "ok"` e `"email_probe": "ok"`, os pagamentos e os emails estão
-bons. Se aparecer outra coisa, enviar essa página ao Renato — ela diz-lhe logo o que se
+Se aparecer `"stripe_probe": "ok"` e `"email_probe_cloudflare": "ok — …"`, os pagamentos e os
+emails estão bons. Se aparecer outra coisa, enviar essa página ao Renato — ela diz-lhe logo o que se
 passa, sem ter de investigar.

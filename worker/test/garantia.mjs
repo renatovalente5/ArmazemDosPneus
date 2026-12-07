@@ -76,9 +76,9 @@ async function conduzir(corpo, { produtos = CATALOGO, settings = SETTINGS_HOJE, 
       encomenda: chave ? JSON.parse(kv.mapa.get(chave)) : null,
       stripe: rede.stripe.map((s) => s.corpo),
       mensagemStripe: rede.stripe.length ? new URLSearchParams(rede.stripe[0].corpo).get('custom_text[submit][message]') : null,
-      emails: rede.resend,
-      confirmacao: rede.resend.find((m) => /confirmada/.test(m.subject)),
-      dono: rede.resend.find((m) => /^\[Loja\]/.test(m.subject)),
+      emails: rede.emails,
+      confirmacao: rede.emails.find((m) => /confirmada/.test(m.subject)),
+      dono: rede.emails.find((m) => /^\[Loja\]/.test(m.subject)),
       escritas: kv.ops.filter((o) => o.startsWith('put ')),
     };
   } finally {

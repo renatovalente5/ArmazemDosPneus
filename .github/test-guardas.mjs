@@ -1624,15 +1624,16 @@ try {
     const lido = (rel) => artigo(rel).replace(/<!--[\s\S]*?-->/g, '');   // o que o visitante lê (sem os comentários)
     certo(!/mapa/i.test(lido('legal/cookies.html')) && !/mapa/i.test(lido('legal/privacidade.html')) && !/mapa-autorizado|fachada/i.test(artigo('legal/cookies.html')),
       '   nem a política de cookies nem a de privacidade falam de mapa (nem da chave mapa-autorizado)');
-    const GOOGLE_SEM_MAPA = LC.destinatariosHtml({ alojamento: 'cloudflare', dns: 'cloudflare', email: 'google', mapas: null, whatsapp: true, facebookPage: true, envioEmails: 'resend', pagamentos: ['stripe'] })
+    const GOOGLE_SEM_MAPA = LC.destinatariosHtml({ alojamento: 'cloudflare', dns: 'cloudflare', email: 'google', mapas: null, whatsapp: true, facebookPage: true, envioEmails: null, pagamentos: ['stripe'] })
       .split('\n').find((l) => l.startsWith('<tr><td>Google'));
     certo(GOOGLE_SEM_MAPA && artigo('legal/privacidade.html').includes(GOOGLE_SEM_MAPA) && /caixa de correio \(Gmail/.test(GOOGLE_SEM_MAPA),
       '   na privacidade, a Google fica só com o Gmail: a linha é a da biblioteca sem o mapa (destinatariosHtml, mapas: null)', GOOGLE_SEM_MAPA);
     // A frase curta junto do formulário saiu a 8 nov 2026 (não é obrigatória): a política fica ligada no rodapé da mesma página.
     certo(comPedido.every((p) => ler(p).includes('href="legal/privacidade.html"')), 'as páginas do formulário de orçamento ligam para a política de privacidade (rodapé)');
     const priv = ler('legal/privacidade.html');
-    certo(/Cloudflare, Inc\./.test(priv) && /Stripe/.test(priv) && /Resend/.test(priv) && /Meta Platforms/.test(priv) && /400 dias/.test(priv) && /legal-comum:direitos/.test(priv),
-      'a privacidade: os destinatários (Cloudflare, Stripe, Resend, Meta), os 400 dias do KV e os direitos');
+    certo(/Cloudflare, Inc\./.test(priv) && /Stripe/.test(priv) && /Meta Platforms/.test(priv) && /400 dias/.test(priv) && /legal-comum:direitos/.test(priv),
+      'a privacidade: os destinatários (Cloudflare, Stripe, Meta), os 400 dias do KV e os direitos');
+    certo(!/Resend/.test(lido('legal/privacidade.html')), '   e já sem a Resend (saiu a 7 dez 2026: os emails só pela Cloudflare)');
 
     // As guardas legais só avisam, e uma ficha completa não dá aviso.
     const avisos = [...G.avisosDaIdentificacao(TEXTO), ...G.avisosDasFichas(TEXTO)];

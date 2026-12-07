@@ -1,12 +1,12 @@
 /* =============================================================
-   O EMAIL PELA CLOUDFLARE (1 dez 2026) — corre dentro de test.mjs (mesma
-   contagem).
+   O EMAIL PELA CLOUDFLARE — corre dentro de test.mjs (mesma contagem).
 
    Desde 1 dez 2026 os emails saem pela ligação EMAIL (o Email Sending da
-   Cloudflare) e o Resend fica de reserva (src/mail.js, send()). O resto da
-   bateria continua a correr SEM a ligação, pelo Resend a fingir do palco: é
-   assim que se prova, aqui, que os dois caminhos levam exactamente o mesmo
-   email, e que uma falha da Cloudflare não deixa a confirmação por sair.
+   Cloudflare), e desde 7 dez 2026 só por ela: o Resend, que ficou de reserva
+   essa semana, saiu (src/mail.js, send()). O resto da bateria conduz o Worker
+   com a ligação a fingir do palco (redeFalsa().email). Aqui prova-se o que é
+   só dela: o remetente, o que a ligação recebe, o que acontece quando ela
+   recusa, e que nada vai ao Resend, nem com uma chave antiga no ambiente.
    ============================================================= */
 import worker from '../src/index.js';
 import { remetente } from '../src/mail.js';
@@ -28,14 +28,14 @@ function ligacao({ falha = null } = {}) {
   };
 }
 
-/* O que o Resend recebia, escrito como a Cloudflare o recebe: para comparar. */
-const comoCloudflare = (r) => ({
+/* O que o palco guarda (na forma dos Workers de antes) escrito como a ligação
+   o recebe: para provar que o resto da bateria lê o mesmo que sai. */
+const comoALigacao = (r) => ({
   from: remetente(r.from), to: r.to[0], subject: r.subject, text: r.text,
   ...(r.html ? { html: r.html } : {}), ...(r.reply_to ? { replyTo: r.reply_to } : {}),
 });
 const porOrdem = (xs) => [...xs].sort((a, b) => `${a.to}|${a.subject}`.localeCompare(`${b.to}|${b.subject}`));
-
-const semResend = () => { const e = { ...ENV_HOJE }; delete e.RESEND_API_KEY; return e; };
+const aoResend = (rede) => rede.chamadas.filter((c) => /resend/i.test(c.url)).map((c) => `${c.method} ${c.url}`);
 
 export async function correr({ ok }) {
   const eq = (nome, a, b) => ok(nome, JSON.stringify(a) === JSON.stringify(b), `\n     obtido:   ${JSON.stringify(a)?.slice(0, 600)}\n     esperado: ${JSON.stringify(b)?.slice(0, 600)}`);
@@ -46,56 +46,61 @@ export async function correr({ ok }) {
   eq('só o endereço (sem nome, a ligação lançava um TypeError)', remetente('encomendas@armazemdospneus.pt'), 'encomendas@armazemdospneus.pt');
   eq('só o endereço, entre < >', remetente('<encomendas@armazemdospneus.pt>'), 'encomendas@armazemdospneus.pt');
 
-  console.log('\nEmail pela Cloudflare — o mesmo pagamento, pelos dois caminhos');
+  console.log('\nEmail pela Cloudflare — o que a ligação recebe');
   {
-    const pelaResend = await montar();
-    await pelaResend.webhook(EV.sessao(pelaResend.e));
     const cf = ligacao();
-    const pelaCloudflare = await montar({ env: { ...ENV_HOJE, EMAIL: cf } });
-    const r = await pelaCloudflare.webhook(EV.sessao(pelaCloudflare.e));
-    eq('com a ligação: 200 à Stripe', r.status, 200);
-    eq('com a ligação: nada vai ao Resend', pelaCloudflare.rede.resend.length, 0);
-    eq('saem os mesmos dois emails (a confirmação e o aviso ao dono)', cf.enviados.length, 2);
-    eq('palavra por palavra iguais aos do Resend: para, assunto, texto, HTML e «responder para»',
-      semAcaso(porOrdem(cf.enviados)), semAcaso(porOrdem(pelaResend.rede.resend.map(comoCloudflare))));
-    // Desde 1 dez 2026 (à noite) a confirmação não leva o PDF: nenhum email leva anexos, por nenhum dos dois caminhos.
-    ok('sem anexos, pela ligação e pelo Resend (a confirmação já não leva o PDF)',
-      [...cf.enviados, ...pelaResend.rede.resend].every((m) => !('attachments' in m)),
-      [...cf.enviados, ...pelaResend.rede.resend].filter((m) => 'attachments' in m).map((m) => m.subject));
-    ok('o remetente é encomendas@ com o nome da loja', cf.enviados.every((m) => m.from.email === 'encomendas@armazemdospneus.pt' && m.from.name === 'Armazém dos Pneus'), cf.enviados.map((m) => m.from));
+    const m = await montar({ env: { ...ENV_HOJE, EMAIL: cf } });
+    const r = await m.webhook(EV.sessao(m.e));
+    eq('200 à Stripe', r.status, 200);
+    eq('saem dois emails (a confirmação e o aviso ao dono)', cf.enviados.length, 2);
+    ok('nenhum pedido ao Resend, nem com uma RESEND_API_KEY antiga no ambiente',
+      Boolean(ENV_HOJE.RESEND_API_KEY) && aoResend(m.rede).length === 0, aoResend(m.rede));
+    // Desde 1 dez 2026 (à noite) a confirmação não leva o PDF: nenhum email leva anexos.
+    ok('sem anexos (a confirmação já não leva o PDF)', cf.enviados.every((x) => !('attachments' in x)),
+      cf.enviados.filter((x) => 'attachments' in x).map((x) => x.subject));
+    ok('texto e HTML nos dois', cf.enviados.every((x) => typeof x.text === 'string' && x.text.length > 100 && typeof x.html === 'string' && x.html.length > 100),
+      cf.enviados.map((x) => [x.subject, typeof x.text, typeof x.html]));
+    ok('o remetente é encomendas@ com o nome da loja', cf.enviados.every((x) => x.from.email === 'encomendas@armazemdospneus.pt' && x.from.name === 'Armazém dos Pneus'), cf.enviados.map((x) => x.from));
     ok('o cliente responde para a loja; o dono, para o cliente',
-      cf.enviados.find((m) => /confirmada/.test(m.subject))?.replyTo === ENV_HOJE.STORE_EMAIL
-      && cf.enviados.find((m) => /^\[Loja\]/.test(m.subject))?.replyTo === pelaCloudflare.encomenda().cliente.email,
-      cf.enviados.map((m) => [m.subject, m.replyTo]));
-    ok('a encomenda fica marcada como avisada', pelaCloudflare.encomenda().notified_paid === true);
+      cf.enviados.find((x) => /confirmada/.test(x.subject))?.replyTo === ENV_HOJE.STORE_EMAIL
+      && cf.enviados.find((x) => /^\[Loja\]/.test(x.subject))?.replyTo === m.encomenda().cliente.email,
+      cf.enviados.map((x) => [x.subject, x.replyTo]));
+    ok('a encomenda fica marcada como avisada', m.encomenda().notified_paid === true);
+
+    // O resto da bateria lê os emails no palco: têm de ser estes, palavra por palavra.
+    const p = await montar();
+    await p.webhook(EV.sessao(p.e));
+    eq('o palco guarda o mesmo que a ligação recebe: para, assunto, texto, HTML e «responder para»',
+      semAcaso(porOrdem(p.rede.emails.map(comoALigacao))), semAcaso(porOrdem(cf.enviados)));
   }
   {
-    const pelaResend = await montar();
-    await pelaResend.webhook(EV.multibanco(pelaResend.e));
     const cf = ligacao();
-    const pelaCloudflare = await montar({ env: { ...ENV_HOJE, EMAIL: cf } });
-    await pelaCloudflare.webhook(EV.multibanco(pelaCloudflare.e));
-    eq('a referência Multibanco também, palavra por palavra',
-      semAcaso(porOrdem(cf.enviados)), semAcaso(porOrdem(pelaResend.rede.resend.map(comoCloudflare))));
+    const m = await montar({ env: { ...ENV_HOJE, EMAIL: cf } });
+    await m.webhook(EV.multibanco(m.e));
+    const p = await montar();
+    await p.webhook(EV.multibanco(p.e));
+    ok('a referência Multibanco também sai pela ligação', cf.enviados.length === 1 && /Multibanco/.test(cf.enviados[0].subject), cf.enviados.map((x) => x.subject));
+    eq('   e o palco guarda-a palavra por palavra', semAcaso(porOrdem(p.rede.emails.map(comoALigacao))), semAcaso(porOrdem(cf.enviados)));
   }
 
-  console.log('\nEmail pela Cloudflare — se ela falhar, o Resend de reserva; sem reserva, a Stripe volta a tentar');
+  console.log('\nEmail pela Cloudflare — se ela recusar, a Stripe volta a tentar (já sem reserva)');
   {
     const cf = ligacao({ falha: { code: 'E_INTERNAL_SERVER_ERROR', message: 'em baixo' } });
     const m = await montar({ env: { ...ENV_HOJE, EMAIL: cf } });
     const r = await m.webhook(EV.sessao(m.e));
-    ok('a Cloudflare em baixo: os dois emails saem pelo Resend, 200 e a marca',
-      r.status === 200 && m.rede.resend.length === 2 && m.encomenda().notified_paid === true, [r.status, m.rede.resend.length]);
+    ok('a Cloudflare em baixo: 500, a encomenda sem a marca, e nada vai ao Resend (mesmo com a chave antiga no ambiente)',
+      r.status === 500 && !m.encomenda().notified_paid && m.rede.emails.length === 0 && aoResend(m.rede).length === 0,
+      [r.status, m.encomenda().notified_paid, m.rede.emails.length, aoResend(m.rede)]);
   }
   {
     let emBaixo = true;
     const enviados = [];
     const cf = { async send(x) { if (emBaixo) { const e = new Error('limite do dia'); e.code = 'E_DAILY_LIMIT_EXCEEDED'; throw e; } enviados.push(x); return { messageId: 'cf' }; } };
-    const m = await montar({ env: { ...semResend(), EMAIL: cf } });
+    const m = await montar({ env: { ...ENV_HOJE, EMAIL: cf } });
     const ev = EV.sessao(m.e);
     const r1 = await m.webhook(ev);
     const o = m.encomenda();
-    ok('sem o Resend: 500 para a Stripe reentregar, a encomenda paga e sem a marca',
+    ok('o limite do dia: 500 para a Stripe reentregar, a encomenda paga e sem a marca',
       r1.status === 500 && o.status === 'paga' && !o.notified_paid, [r1.status, o.status, o.notified_paid]);
     emBaixo = false;
     const r2 = await m.webhook(ev);   // a Stripe reentrega o MESMO evento
@@ -103,10 +108,10 @@ export async function correr({ ok }) {
       r2.status === 200 && enviados.length === 2 && m.encomenda().notified_paid === true, [r2.status, enviados.length]);
   }
   {
-    const cf = ligacao();
-    const m = await montar({ env: { ...semResend(), EMAIL: cf } });
+    const m = await montar({ env: { ...ENV_HOJE, EMAIL: null } });
     const r = await m.webhook(EV.sessao(m.e));
-    ok('sem o Resend e com a Cloudflare a funcionar: sai tudo pela Cloudflare', r.status === 200 && cf.enviados.length === 2, [r.status, cf.enviados.length]);
+    ok('sem a ligação EMAIL: não sai nada nem vai nada ao Resend (o /health diz «nenhum»)',
+      r.status === 200 && m.rede.emails.length === 0 && aoResend(m.rede).length === 0, [r.status, m.rede.emails.length, aoResend(m.rede)]);
   }
 
   console.log('\nEmail pela Cloudflare — o /health diz por onde sai');
@@ -116,13 +121,9 @@ export async function correr({ ok }) {
   };
   {
     const a = await saude({ ...ENV_HOJE, EMAIL: ligacao() });
-    ok('com a ligação e a chave: «cloudflare (reserva: resend)»', a.email === 'cloudflare (reserva: resend)' && a.has_mail === true, a);
-    const b = await saude({ ...semResend(), EMAIL: ligacao() });
-    ok('só com a ligação: «cloudflare», e há email', b.email === 'cloudflare' && b.has_mail === true, b);
-    const c = await saude(ENV_HOJE);
-    ok('só com a chave: «resend»', c.email === 'resend' && c.has_mail === true, c);
-    const d = await saude(semResend());
-    ok('sem nada: «nenhum», e não há email', d.email === 'nenhum' && d.has_mail === false, d);
+    ok('com a ligação: «cloudflare», e há email (a chave antiga do Resend não muda nada)', a.email === 'cloudflare' && a.has_mail === true, a);
+    const b = await saude({ ...ENV_HOJE });
+    ok('sem a ligação: «nenhum», e não há email (nem com a chave antiga do Resend)', b.email === 'nenhum' && b.has_mail === false, b);
   }
   {
     const sonda = async (comChave) => {
@@ -132,11 +133,12 @@ export async function correr({ ok }) {
         ? new Response(JSON.stringify({ Status: 0, Answer: comChave ? [{ data: '"v=DKIM1; h=sha256; k=rsa; p=MIIBIjANBgkq"' }] : [] }), { status: 200 })
         : base(u, init));
       const p = palco(worker, { env: { ...ENV_HOJE, EMAIL: ligacao() }, kv: kvFalso(), rede });
-      return JSON.parse((await calado(() => p.sonda())).corpo);
+      return { corpo: JSON.parse((await calado(() => p.sonda())).corpo), rede };
     };
     const comChave = await sonda(true);
-    ok('a sonda: com a chave DKIM cf-bounce no DNS, «ok»', /^ok — armazemdospneus\.pt está ligado/.test(comChave.email_probe_cloudflare || ''), comChave.email_probe_cloudflare);
+    ok('a sonda: com a chave DKIM cf-bounce no DNS, «ok»', /^ok — armazemdospneus\.pt está ligado/.test(comChave.corpo.email_probe_cloudflare || ''), comChave.corpo.email_probe_cloudflare);
+    ok('   e já não pergunta nada ao Resend', !('email_probe' in comChave.corpo) && aoResend(comChave.rede).length === 0, [comChave.corpo.email_probe, aoResend(comChave.rede)]);
     const semChave = await sonda(false);
-    ok('a sonda: sem ela, «NÃO ENVIA»', /^NÃO ENVIA/.test(semChave.email_probe_cloudflare || ''), semChave.email_probe_cloudflare);
+    ok('a sonda: sem ela, «NÃO ENVIA»', /^NÃO ENVIA/.test(semChave.corpo.email_probe_cloudflare || ''), semChave.corpo.email_probe_cloudflare);
   }
 }

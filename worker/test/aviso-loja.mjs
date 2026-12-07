@@ -13,8 +13,8 @@ import { ENV_HOJE, PEDIDOS } from './dados.mjs';
 const lerHtml = (h) => String(h || '').replace(/<br>/g, '\n').replace(/<[^>]+>/g, ' ')
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
   .replace(/\s+/g, ' ');
-const dono = (m) => m.rede.resend.find((x) => /^\[Loja\]/.test(x.subject));
-const confirmacao = (m) => m.rede.resend.find((x) => /confirmada/.test(x.subject));
+const dono = (m) => m.rede.emails.find((x) => /^\[Loja\]/.test(x.subject));
+const confirmacao = (m) => m.rede.emails.find((x) => /confirmada/.test(x.subject));
 
 export async function correr({ ok }) {
   console.log('\nAviso à loja — o «Pagamento confirmado» em HTML, com os factos do texto');
@@ -75,7 +75,7 @@ export async function correr({ ok }) {
     const m = await montar();
     await m.webhook(EV.reembolso(m.e));   // o reembolso chega primeiro…
     await m.webhook(EV.pago(m.e));        // …e o pagamento depois
-    const d = m.rede.resend.find((x) => /NÃO FATURAR/.test(x.subject));
+    const d = m.rede.emails.find((x) => /NÃO FATURAR/.test(x.subject));
     const v = lerHtml(d && d.html);
     ok('pagamento depois do reembolso: o texto de sempre, e o HTML com «Não faturar»',
       d && /^\*\*\* ATENÇÃO: A ENCOMENDA /.test(d.text) && /Não faturar/.test(d.html), d && d.subject);
@@ -91,7 +91,7 @@ export async function correr({ ok }) {
   {
     const m = await montar();
     await m.webhook(EV.disputa(m.e, { pi: 'pi_de_fora', du: 'du_fora' }));
-    const d = m.rede.resend.find((x) => /CONTESTAÇÃO/.test(x.subject));
+    const d = m.rede.emails.find((x) => /CONTESTAÇÃO/.test(x.subject));
     const v = lerHtml(d && d.html);
     ok('contestação sem encomenda: o texto de sempre, e o HTML com «Pagamento contestado»',
       d && /^\*\*\* UM CLIENTE CONTESTOU UM PAGAMENTO \*\*\*/.test(d.text) && /Pagamento contestado/.test(d.html), d && d.subject);

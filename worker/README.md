@@ -162,7 +162,6 @@ npx wrangler deploy
 
 ```bash
 npx wrangler secret put STRIPE_RESTRICTED_KEY
-npx wrangler secret put RESEND_API_KEY
 ```
 
 > Usar uma **chave restrita** (`rk_live_…`), criada em *Developers → API keys →
@@ -262,7 +261,7 @@ IP, em todos os isolates da localização) e, sem ele, o de memória. Não chega
 contra um ataque de muitos IPs — isso pede Turnstile no checkout, ou as
 encomendas fora do KV (D1 ou um Durable Object).
 
-Se o Resend falhar, o webhook responde 500 e a Stripe reentrega (até 3 dias):
+Se a Cloudflare recusar um email, o webhook responde 500 e a Stripe reentrega (até 3 dias):
 os emails saem antes da resposta, e as marcas só depois deles.
 
 ## Notas de segurança

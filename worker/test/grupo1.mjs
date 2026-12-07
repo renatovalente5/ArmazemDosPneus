@@ -107,8 +107,8 @@ async function conduzir({ pedido = PEDIDOS.ctt, termos, kv = kvFalso(), mb = fal
     for (const ev of evs) await p.webhook(ev);
     return { checkout, encomenda, escritasDoCheckout, kv, rede, registo, e,
       opsDoWebhook: kv.ops.slice(opsAntesDoWebhook),
-      confirmacao: rede.resend.find((m) => /confirmada/.test(m.subject)),
-      referencia: rede.resend.find((m) => /Referência Multibanco/.test(m.subject)) };
+      confirmacao: rede.emails.find((m) => /confirmada/.test(m.subject)),
+      referencia: rede.emails.find((m) => /Referência Multibanco/.test(m.subject)) };
   } finally {
     [console.log, console.error] = [log, error];
   }

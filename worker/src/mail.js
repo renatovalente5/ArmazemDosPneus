@@ -1,5 +1,5 @@
 /* =============================================================
-   ARMAZÉM DOS PNEUS — emails transacionais (Cloudflare; Resend de reserva)
+   ARMAZÉM DOS PNEUS — emails transacionais (Email Sending da Cloudflare)
    -------------------------------------------------------------
    Três emails:
      1. avisoLoja        — ao dono, com TUDO o que ele precisa para emitir a
@@ -23,13 +23,14 @@
    confirmação e o aviso ao dono dizem-na (garantia.js).
 
    Por onde saem (send(), mais abaixo): pela ligação EMAIL, o Email Sending da
-   Cloudflare (desde 1 dez 2026); se ela falhar, pelo Resend, que fica de
-   reserva enquanto houver RESEND_API_KEY.
-   Sem nenhum dos dois, as funções não falham: registam e seguem (conta como
-   enviado — insistir não muda nada). Um envio que os dois recusam (429, 5xx)
-   devolve { ok: false }, e o webhook responde 500 DE PROPÓSITO: a Stripe
-   reentrega o evento (até 3 dias) e o envio repete-se. Com o 200 dado, a
-   confirmação ao cliente nunca chegava a sair.
+   Cloudflare (desde 1 dez 2026). O Resend, que ficou de reserva, saiu a 7 dez
+   2026: sem chave, sem registos no DNS e sem código.
+   Sem a ligação, as funções não falham: registam e seguem (conta como enviado
+   — insistir não muda nada). Um envio que a Cloudflare recusa
+   (E_DAILY_LIMIT_EXCEEDED, E_DELIVERY_FAILED…) devolve { ok: false }, e o
+   webhook responde 500 DE PROPÓSITO: a Stripe reentrega o evento (até 3 dias)
+   e o envio repete-se. Com o 200 dado, a confirmação ao cliente nunca chegava
+   a sair.
    ============================================================= */
 
 import { documento, tabelaArtigos, caixaMultibanco, botao, separador, bloco, h2, p, link, aviso, ficha, esc } from './email-html.js';
@@ -40,8 +41,6 @@ import { termosDaEncomenda } from './termos.js';
    retoma, o formulário, os centros RAL) estão nos Termos do site, para onde a
    confirmação liga. */
 import { notaChamada } from '../legal-comum/index.mjs';
-
-const RESEND = 'https://api.resend.com/emails';
 
 /**
  * Constrói o HTML com rede de segurança: se o template lançar por qualquer
@@ -97,43 +96,29 @@ export function remetente(mailFrom) {
    provado num envio a sério (1 dez 2026) que uma string base64 chega estragada
    e que o «inline» chega vazio. */
 async function send(env, { to, subject, text, html, replyTo }) {
-  // 1. A Cloudflare. A ligação lança um erro com `code` (E_DAILY_LIMIT_EXCEEDED,
-  // E_DELIVERY_FAILED…) quando não aceita o email; aí tenta-se o Resend. Se a
-  // Cloudflare falhar DEPOIS de entregar, o cliente recebe dois emails iguais:
-  // é o mal menor (ver enviarEMarcar em index.js).
-  if (env.EMAIL) {
-    try {
-      await env.EMAIL.send({
-        from: remetente(env.MAIL_FROM),
-        to,
-        subject,
-        text,
-        ...(html ? { html } : {}),
-        ...(replyTo ? { replyTo } : {}),
-      });
-      return { ok: true, via: 'cloudflare' };
-    } catch (e) {
-      console.error('Cloudflare (Email Sending) falhou', (e && e.code) || '', (e && e.message) || e, '—', subject);
-      if (!env.RESEND_API_KEY) return { ok: false };
-    }
-  }
-  // 2. O Resend, de reserva.
-  if (!env.RESEND_API_KEY) { console.log('email não enviado (sem a ligação EMAIL nem RESEND_API_KEY):', subject); return { skipped: true }; }
-  // O `text` NUNCA é omitido. Se só se enviasse `html`, o Resend geraria a
-  // versão de texto por heurística a partir das tabelas — e num email que é
-  // documento com valor legal a versão de texto tem de ser deliberada, não um
-  // subproduto. Enviando os dois, o Resend usa ambos (multipart).
-  const res = await fetch(RESEND, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text, html: html || undefined, reply_to: replyTo || undefined }),
-  });
-  if (!res.ok) {
-    // Não relançamos: quem decide é o webhook (ver nota no topo).
-    console.error('Resend falhou', res.status, await res.text().catch(() => ''));
+  if (!env.EMAIL) { console.log('email não enviado (sem a ligação EMAIL):', subject); return { skipped: true }; }
+  try {
+    // O `text` vai SEMPRE, ao lado do `html`: num email que é documento com
+    // valor legal, a versão de texto é escrita de propósito, e não tirada das
+    // tabelas pelo programa de email.
+    await env.EMAIL.send({
+      from: remetente(env.MAIL_FROM),
+      to,
+      subject,
+      text,
+      ...(html ? { html } : {}),
+      ...(replyTo ? { replyTo } : {}),
+    });
+    return { ok: true };
+  } catch (e) {
+    // A ligação lança um erro com `code` (E_DAILY_LIMIT_EXCEEDED,
+    // E_DELIVERY_FAILED…) quando não aceita o email. Não se relança: quem
+    // decide é o webhook (ver a nota no topo). Se a Cloudflare falhar DEPOIS de
+    // entregar, o cliente recebe dois emails iguais: é o mal menor (ver
+    // enviarEMarcar em index.js).
+    console.error('Cloudflare (Email Sending) falhou', (e && e.code) || '', (e && e.message) || e, '—', subject);
     return { ok: false };
   }
-  return { ok: true };
 }
 
 /** Cêntimos da montagem prometidos no checkout (o retrato), ou 0. */

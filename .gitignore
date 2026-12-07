@@ -19,7 +19,7 @@ node_modules/
 worker/node_modules/
 worker/.wrangler/
 
-# SEGREDOS — chaves da Stripe/Resend. Nunca no repositório.
+# SEGREDOS — chaves da Stripe. Nunca no repositório.
 .dev.vars
 worker/.dev.vars
 .env

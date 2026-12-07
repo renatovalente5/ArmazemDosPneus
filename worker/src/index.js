@@ -25,10 +25,9 @@
    SEGREDOS (wrangler secret put — NUNCA no repositório)
      STRIPE_RESTRICTED_KEY   rk_live_… (chave restrita, não a sk_live)
      STRIPE_WEBHOOK_SECRET   whsec_… (test e live têm segredos diferentes)
-     RESEND_API_KEY          re_… (só a reserva do email)
 
    O email sai pela ligação EMAIL (o Email Sending da Cloudflare, no
-   wrangler.toml), sem chave nenhuma; o Resend só se ela falhar (mail.js).
+   wrangler.toml), sem chave nenhuma (mail.js).
    ============================================================= */
 
 import { stripeFetch, verifyStripeSignature } from './stripe.js';
@@ -514,7 +513,7 @@ async function handleWebhook(request, env, ctx) {
   }
 
   // Os emails saem ANTES de responder, e não em waitUntil. Se o envio falhar
-  // (na Cloudflare e no Resend de reserva), a Stripe tem de reentregar: era o único «próximo evento» que
+  // (a Cloudflare recusa-o), a Stripe tem de reentregar: era o único «próximo evento» que
   // voltava a tentar, e com o 200 já dado ele não vinha — a confirmação ao
   // cliente (art. 6.º do DL 24/2014) e o aviso para faturar nunca saíam, e
   // ninguém sabia (achado L7-06). Reaplicar o evento é seguro: o markPaid e o
@@ -570,7 +569,7 @@ async function enviarEMarcar(env, order, notify, mudanca) {
       // entretanto pode ter chegado um reembolso ou uma contestação.
       const r = await n.envia(antes || order);
       const rs = Array.isArray(r) ? r : [r];
-      // `skipped` conta como resolvido: falta a chave do Resend, ou o cliente
+      // `skipped` conta como resolvido: falta a ligação EMAIL, ou o cliente
       // não deixou email. Insistir não muda nada.
       ok = rs.every((x) => x && (x.ok || x.skipped));
     } catch (e) {
@@ -639,8 +638,8 @@ const DEPOIS_DE_PAGA = ['reembolsada', 'parcialmente_reembolsada', 'contestada']
  * HOJE» ao dono — sai um aviso ao dono com o estado real.
  *
  * NÃO marca `notified_paid` aqui: quem o faz é enviarEMarcar(), e só depois de
- * o envio ser aceite. Marcar antes significava que uma falha do Resend (429,
- * 5xx, chave da conta errada) deixava a encomenda registada como tratada sem
+ * o envio ser aceite. Marcar antes significava que uma falha do envio (o
+ * limite do dia, um erro do serviço) deixava a encomenda registada como tratada sem
  * que o dono ou o cliente recebessem nada — e sem recuperação possível, porque
  * o webhook já respondeu 200 e um evento posterior veria o flag já posto.
  */
@@ -923,10 +922,9 @@ export default {
         api_version: env.STRIPE_API_VERSION,
         has_key: Boolean(env.STRIPE_RESTRICTED_KEY),
         has_webhook_secret: Boolean(env.STRIPE_WEBHOOK_SECRET),
-        has_mail: Boolean(env.EMAIL || env.RESEND_API_KEY),
-        // Por onde sai o email, pela ordem do send() de mail.js.
-        email: env.EMAIL ? (env.RESEND_API_KEY ? 'cloudflare (reserva: resend)' : 'cloudflare')
-          : env.RESEND_API_KEY ? 'resend' : 'nenhum',
+        has_mail: Boolean(env.EMAIL),
+        // Por onde sai o email (o send() de mail.js).
+        email: env.EMAIL ? 'cloudflare' : 'nenhum',
         origins: allowedOrigins(env),
       };
       // ?probe=1 confirma que a chave da Stripe autentica e tem o âmbito de
@@ -934,7 +932,7 @@ export default {
       // uma chave nova (que é instalada pelo dono e nunca vista pelo dev) e
       // para diagnosticar mais tarde, se o checkout começar a falhar.
       if (url.searchParams.get('probe') === '1') {
-        // A sonda faz chamadas externas e consome quotas da Stripe e do Resend,
+        // A sonda faz chamadas externas e consome a quota da Stripe,
         // por isso fica sujeita ao mesmo rate limit das outras rotas. Antes era
         // pública e sem limite: servia de oráculo para confirmar se uma chave
         // rk_live é válida, e de torneira para esgotar quotas do dono.
@@ -976,36 +974,6 @@ export default {
               : `NÃO ENVIA: ${dominio || 'o remetente'} não tem a chave DKIM cf-bounce no DNS (ligar com wrangler email sending enable)`;
           } catch (e) {
             out.email_probe_cloudflare = 'erro: ' + String(e.message || e);
-          }
-        }
-        // A chave do Resend tem de pertencer à conta que é dona do domínio
-        // verificado. Se o domínio for criado noutra conta, a chave antiga
-        // continua válida mas recusa enviar — erro fácil de não notar.
-        if (env.RESEND_API_KEY) {
-          try {
-            const r = await fetch('https://api.resend.com/domains', {
-              headers: { Authorization: `Bearer ${String(env.RESEND_API_KEY).trim()}` },
-            });
-            if (!r.ok) {
-              out.email_probe = 'falhou';
-              // A mensagem do Resend distingue "chave inválida" de "chave só
-              // de envio, sem permissão para listar domínios" — que não é um
-              // problema, só impede este diagnóstico.
-              const err = await r.text().catch(() => '');
-              out.email_probe_reason = 'HTTP ' + r.status + ' — ' + err.slice(0, 180);
-            } else {
-              const d = await r.json();
-              const doms = (d.data || []).map((x) => `${x.name} (${x.status})`);
-              const from = String(env.MAIL_FROM || '').replace(/.*<|>.*/g, '');
-              const dominioFrom = from.split('@')[1] || '';
-              const ok = (d.data || []).some((x) => x.name === dominioFrom && x.status === 'verified');
-              out.email_probe = dominioFrom.endsWith('resend.dev') ? 'remetente de teste do Resend'
-                : ok ? 'ok' : 'remetente NÃO verificado nesta conta';
-              out.email_dominios = doms.length ? doms : ['(nenhum nesta conta)'];
-              out.email_from = from;
-            }
-          } catch (e) {
-            out.email_probe = 'erro: ' + String(e.message || e);
           }
         }
 
