@@ -788,7 +788,7 @@ a.contacto__valor:hover { text-decoration: underline; text-decoration-thickness:
    O livroCss() da biblioteca, colado tal e qual entre os marcadores (como no styles.css de antes): não se edita à
    mão, gera-se outra vez. No rodapé vai a variante DISCRETA (.lr-discreto, o Renato, 22 out 2026), que as regras do
    rodapé, a seguir, vestem como as outras ligações legais: a mesma letra, a mesma cor, nada que a esbata. */
-/* legal-comum:livro-css v1.1.0 */
+/* legal-comum:livro-css v1.1.7 */
 .lr-botao{display:inline-flex;align-items:center;gap:.5em;min-height:44px;min-width:44px;padding:.5em 1em;border:1px solid transparent;border-radius:.5em;background:#af272f;color:#ffffff;font-family:inherit;font-size:max(14px,.95rem);font-weight:600;line-height:1.2;text-decoration:none;white-space:nowrap;cursor:pointer}
 .lr-botao:hover,.lr-botao:focus-visible{text-decoration:underline;text-underline-offset:.15em}
 .lr-botao:focus-visible{outline:3px solid currentColor;outline-offset:3px}
