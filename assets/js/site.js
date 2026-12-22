@@ -3,7 +3,7 @@
    O comportamento das páginas: o do laboratório (assets/c/c.js e
    assets/comum/orcamento.js do retrato aprovado), com o horário e o número do
    WhatsApp lidos da página, que a publicação escreve a partir do painel
-   (.github/injetar-conteudo.py). Não pede nada a ninguém.
+   (.github/injetar-conteudo.py). Não pede nada a outros sites.
 
    1. As duas funções puras, antes de qualquer acesso ao DOM (a bateria
       .github/test-guardas.mjs corre-as num vm, sem document):
@@ -27,6 +27,9 @@
       (aria-invalid) e com o foco, e nada se abre.
    7. O ano do rodapé ([data-year]).
    ============================================================= */
+/* As visitas do site: a página e de onde se veio, sem cookies nem nada guardado no browser. Recarregar ou voltar atrás não é outra visita. */
+try { if (!navigator.webdriver) navigator.sendBeacon('/visita', JSON.stringify({ c: location.pathname, o: /^(reload|back_forward)$/.test((performance.getEntriesByType('navigation')[0] || {}).type) ? location.hostname : document.referrer ? new URL(document.referrer).hostname : '' })); } catch (e) { /* contar nunca estraga a página */ }
+
 (function () {
   'use strict';
 

@@ -1620,7 +1620,9 @@ try {
        definições é a do mapa: sai), e as duas políticas deixam de falar do mapa. */
     const artigo = (rel) => (ler(rel).match(/<article\b[\s\S]*?<\/article>/) || [''])[0];
     const blocoCookies = (artigo('legal/cookies.html').match(/<!-- legal-comum:cookies-texto v[\d.]+ -->\n([\s\S]*?)\n\s*<!-- \/legal-comum:cookies-texto -->/) || [])[1];
-    certo(blocoCookies?.trim() === `<p>${LC.textoSemCookies({ comMapa: false })}</p>`, 'a política de cookies diz o textoSemCookies({ comMapa: false }) da biblioteca, e mais nada nesse bloco', blocoCookies);
+    // Sem o «nem lê nada» da biblioteca: o site conta as visitas (de onde se veio), e a privacidade di-lo (22 dez 2026).
+    const semCookies = LC.textoSemCookies({ comMapa: false }).replace('cookies nem lê nada do seu aparelho', 'nada no seu aparelho');
+    certo(blocoCookies?.trim() === `<p>${semCookies}</p>` && !/nem lê/.test(semCookies), 'a política de cookies diz o textoSemCookies({ comMapa: false }) da biblioteca, sem o «nem lê nada», e mais nada nesse bloco', blocoCookies);
     const lido = (rel) => artigo(rel).replace(/<!--[\s\S]*?-->/g, '');   // o que o visitante lê (sem os comentários)
     certo(!/mapa/i.test(lido('legal/cookies.html')) && !/mapa/i.test(lido('legal/privacidade.html')) && !/mapa-autorizado|fachada/i.test(artigo('legal/cookies.html')),
       '   nem a política de cookies nem a de privacidade falam de mapa (nem da chave mapa-autorizado)');
