@@ -214,7 +214,7 @@ certo(injetar('<p><!--ap:capa-sobretitulo-->x<!--/ap:capa-sobretitulo--></p>', d
       'capa-sobretitulo: um grupo por «·» (a linha só parte entre eles), o ponto no fim de cada um menos o último', injetar('<!--ap:capa-sobretitulo-->x<!--/ap:capa-sobretitulo-->', d))
 certo(C('capa-sobretitulo', com_site(lambda s: s['textos']['topo'].update(sobretitulo='**Pneus** · ·  Óleos & "jantes" ·'))) == '<span class="sobre__grupo">Pneus ·</span> <span class="sobre__grupo">Óleos &amp; &quot;jantes&quot;</span>',
       '   sem negrito, sem grupos vazios, e com o & e as aspas escapados')
-certo(visivel(injetar('<!--ap:capa-titulo-->x<!--/ap:capa-titulo-->', d)) == '<span class="capa__linha">Pneus e oficina</span> <span class="capa__caixa">ao melhor preço</span> <span class="capa__linha">em Ovar</span>',
+certo(visivel(injetar('<!--ap:capa-titulo-->x<!--/ap:capa-titulo-->', d)) == '<span class="capa__linha">Pneus e oficina</span> <span class="capa__caixa">a bom preço</span> <span class="capa__linha">em Ovar</span>',
       'capa-titulo: as três linhas, a do meio na caixa', C('capa-titulo'))
 certo('<span class="capa__caixa capa__caixa--desce capa__caixa--acento">' in C('capa-titulo', com_site(lambda s: s['textos']['topo'].update(titulo1='Preços de revenda', titulo3='em Águeda'))),
       '   «Preços de revenda» por cima (o Ç desce) e «em Águeda» por baixo (o acento sobe): a caixa ganha as duas classes', C('capa-titulo', com_site(lambda s: s['textos']['topo'].update(titulo1='Preços de revenda', titulo3='em Águeda'))))
@@ -1190,7 +1190,7 @@ for nome, pagina in (('na página em bruto', HTML['legal/termos.html']), ('na p�
           f'§9 {nome}: a lei portuguesa, sem foro', s9)
     certo(not re.search(r'comarca|tribunais|segunda mão', pagina, re.I), f'   {nome}: nenhuma «comarca», «tribunais» nem «segunda mão»')
 termos_pub = visivel(I.injetar_html(HTML['legal/termos.html'], d0, 'legal/termos.html'))
-certo('Última atualização: outubro de 2026' in termos_pub, 'os Termos mudaram de texto em outubro: a data escrita é «outubro de 2026»')
+certo('Última atualização: novembro de 2026' in termos_pub, 'os Termos mudaram de texto em novembro: a data escrita é «novembro de 2026» (no CI sai do histórico)')
 # Os marcadores ficaram intactos: os mesmos, pela mesma ordem, da versão de
 # antes desta mudança (o pai do commit que escreveu «nunca inferior a 18
 # meses»; antes do commit, o HEAD).
