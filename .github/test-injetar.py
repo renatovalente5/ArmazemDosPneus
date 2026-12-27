@@ -1190,7 +1190,7 @@ for nome, pagina in (('na página em bruto', HTML['legal/termos.html']), ('na p�
           f'§9 {nome}: a lei portuguesa, sem foro', s9)
     certo(not re.search(r'comarca|tribunais|segunda mão', pagina, re.I), f'   {nome}: nenhuma «comarca», «tribunais» nem «segunda mão»')
 termos_pub = visivel(I.injetar_html(HTML['legal/termos.html'], d0, 'legal/termos.html'))
-certo('Última atualização: novembro de 2026' in termos_pub, 'os Termos mudaram de texto em novembro: a data escrita é «novembro de 2026» (no CI sai do histórico)')
+certo('Última atualização: dezembro de 2026' in termos_pub, 'os Termos mudaram de texto em dezembro: a data escrita à mão é «dezembro de 2026»')
 # Os marcadores ficaram intactos: os mesmos, pela mesma ordem, da versão de
 # antes desta mudança (o pai do commit que escreveu «nunca inferior a 18
 # meses»; antes do commit, o HEAD).
