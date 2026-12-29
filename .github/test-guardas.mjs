@@ -1798,6 +1798,13 @@ try {
     const fora = G.paginasHtml(RAIZ).filter((p) => !DESTINO[p]);
     const semNoindex = fora.filter((p) => !/\bnoindex\b/.test(robots(ler(p)) || ''));
     certo(fora.length === 7 && semNoindex.length === 0, `as outras ${fora.length} (as 4 legais, o checkout, o obrigado e a 404) com noindex: ${fora.join(', ')}`, semNoindex);
+    /* (29 dez 2026, o Renato) O separador e o ecrã do iPhone levam só o pneu do logótipo: o logótipo inteiro não se lê a 16 px. As
+       ligações levam o resumo do ficheiro, senão quem já cá esteve fica cerca de uma semana com o antigo. */
+    const resumoDe = (f) => createHash('sha256').update(readFileSync(join(RAIZ, 'assets/img', f))).digest('hex').slice(0, 10);
+    const icones = G.paginasHtml(RAIZ).flatMap((p) => [...ler(p).matchAll(/<link rel="(?:apple-touch-)?icon"[^>]*href="[^"]*\/([\w.-]+)(?:\?v=(\w+))?"/g)].map(([, f, v]) => ({ p, f, v })));
+    const semResumo = icones.filter(({ f, v }) => v !== resumoDe(f));
+    certo(icones.length === 30 && semResumo.length === 0, `os ícones das páginas (${icones.length} ligações) levam o resumo do ficheiro`, semResumo.map(({ p, f }) => `${p}: ${f}`).join(', '));
+    certo((readFileSync(join(RAIZ, 'assets/img/apple-touch-icon.png'))[25] & 4) === 0, '   e o do iPhone não tem transparência (ele pinta-a de preto)');
     certo(robots(ler('legal/privacidade.html')) === 'noindex, follow' && ['legal/termos.html', 'legal/cookies.html', 'legal/livre-resolucao.html'].every((p) => robots(ler(p)) === 'noindex'),
       '   as legais com noindex (a privacidade, como estava, com noindex, follow)');
     certo(!locs.some((l) => fora.some((p) => l === NO_AR + p)), '   e nenhuma delas no sitemap');
